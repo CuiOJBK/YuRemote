@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与成品图内底色一致，保证自适应遮罩下无缝 -->
+    <color name="ic_launcher_bg">#FF060907</color>
+</resources>

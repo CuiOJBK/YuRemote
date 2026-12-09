@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FF070B0A</color>
+    <color name="surface">#FF101715</color>
+    <color name="stroke">#FF1F2C28</color>
+    <color name="text_primary">#FFE8F2ED</color>
+    <color name="text_secondary">#FF7E948C</color>
+    <color name="text_hint">#FF55655F</color>
+    <color name="accent">#FF7FE3B8</color>
+    <color name="ok">#FF35D39A</color>
+    <color name="danger">#FFD9536A</color>
+    <color name="start_text">#FF06231A</color>
+    <color name="start_text_sub">#FF0B3A2B</color>
+    <color name="stop_text">#FFFFFFFF</color>
+    <color name="stop_text_sub">#FFF3D8DC</color>
+</resources>

@@ -1,0 +1,551 @@
+# YUv2遥控台 · 交付说明
+
+| 项 | 内容 |
+|---|---|
+| 应用名 | YUv2遥控台 |
+| 包名 | `com.yu.remote` |
+| 版本 | `versionName = 1.8.0`，`versionCode = 180` |
+| 交付日期 | 2026-11-28 |
+| 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
+
+---
+
+## 1. 交付物清单
+
+| 文件 | 大小 | 说明 |
+|---|---|---|
+| `YuRemote-v1.apk` | 242,170 B | 已签名成品，可直接安装 |
+| `app/` | — | 完整源码（Java + 资源），5 个类、34 个资源文件 |
+| `scripts/build_apk.sh` | 3.0 KB | 免 Gradle 一键构建脚本 |
+| `verify/` | — | 桌面端 JVM 验证工程（无需手机即可跑 `ApiClient` 逻辑） |
+| `docs/api-analysis.md` | 10 KB | 接口抓包分析：启停、模型切换、电源、403 同源校验 |
+| `docs/network-scan.md` | 9 KB | 网段识别、扫描、自动适配与回退实现 |
+| `docs/ipv6-fix.md` | 5.5 KB | 首启 IPv6 报错的定位与修复 |
+| `docs/img/` | — | 真机截图 27 张（启动/停止/切换模型/扫描/网页控制中心等） |
+| `README.md` | 8 KB | 项目说明与常见问题 |
+
+**APK 校验值**
+
+```
+sha256   ec291d2d147b69e4a1a80e5293d5a73d63f13702cbd40a20894cfa48e5e465d9
+大小     242,170 字节
+签名     CN=Android Debug, O=Android, C=US（debug.keystore，口令 android）
+证书指纹 ad95042d6dfbdd05d8abe7128a352d57176724ccb3ec56041288521055932790
+```
+
+> 该 APK 由 `scripts/build_apk.sh` 从当前源码重新构建验证，构建可复现（同源码同产物大小）。
+
+---
+
+## 1.6 P2 工程债清理（v42）
+
+| 项 | 处理 | 结果 |
+|---|---|---|
+| 常量重复 | 新增 `AppConfig`，`DEFAULT_BASE` / `CONSOLE_ROUTE` / `DEFAULT_ADAPT_PORT` 单点定义 | 两个 Activity 不再各存一份 |
+| 单类过大 | 抽出 `AddressUtils`（主机解析、换端口、端口拼接）、`LogPanel`（日志环形缓冲与渲染）、`AppConfig` | **MainActivity 实测 1664 行**：抽出约 90 行，同期新增的适配取消功能又加回约 90 行，规模未实质下降。电源、轮询、适配都与 UI 字段强耦合，继续拆分属独立重构 |
+| 文案硬编码 | 61 条文案入 `values/strings_text.xml`，8 个布局文件改为 `@string/…` | 布局中已无中文硬编码 |
+| 未开压缩 | 构建脚本第 4 步由 d8 换成 R8，配 `proguard-rules.pro`（保留三个 Activity 与生命周期回调，`-assumenosideeffects` 裁掉 Log.d/i/v） | dex 104,592 → 88,700 B（−15%）；`NO_SHRINK=1` 可退回 d8 |
+
+R8 后真机复验：首页状态回读、控制中心加载、扫描页打开、适配弹窗均正常。
+
+---
+
+## 1.7 资产包导入 / 导出（v45）
+
+按钮位于「切换模型」下方，左右并排：导出资产包 / 导入资产包。
+
+| 项 | 实现 |
+|---|---|
+| 导出 | GET `/api/models/assets/export` 流式写入 Download/YUv2资产包/，文件名 `资产包-yyyyMMdd-HHmmss.assets`（与网页端一致）。Android 10+ 走 MediaStore，低版本走公共下载目录 |
+| 导入 | 系统文件选择器 → 校验后缀（`.assets` / `.yuai-assets`）与大小（1GB+2MB+128KB 上限）→ 建上传会话 → 按 chunk_size 分块 PUT 并逐块校验 `received_bytes` → POST `/api/models/import`，失败自动清理临时上传 |
+| 互斥 | 与电源动作、自动适配、启动/停止共用一个忙状态，避免同时打设备 |
+| 进度 | 复用系统进度弹窗，导出显示百分比与 MB，导入显示上传百分比 |
+
+**已知限制（设备端，不是 App 的锅）**
+
+- 设备 v2.423 没有导出端点，`/api/models/assets/export` 返回 404，导出会提示「设备端不支持导出资产包，请升级设备控制台」。
+- 设备 v2.423 的导入只认旧版 V1 包：用新版网页导出的 68MB `.assets` 包上传成功后，服务端返回「资产包版本不受支持」。上传链路本身已验证通过（分块、进度、错误透传、失败清理均正常）。
+
+## 1.8 资产包功能修正：按设备真实契约重写（v47）
+
+**问题根因**：第一版抄的是本地 `recon` 快照（v2.410）的旧接口 `/api/models/assets/uploads` + `/api/models/import`；设备实际运行的是 `/static/asset-backup.js` 定义的 `/api/models/backup/*`。所以旧版导入报「资产包版本不受支持」，导出端点 404。
+
+| 流程 | 真实协议 |
+|---|---|
+| 导出 | POST `/api/models/backup/export` → job id → 轮询 GET `/api/models/backup/jobs/{id}`（800ms）→ GET `/api/models/backup/download/{id}` 流式落盘。文件名由 Content-Disposition 的 `filename*` 指定，解析中文名后写入 Download/YUv2资产包/ |
+| 导入 | 校验后缀（.assets/.yuai-assets/.zip）→ POST `/api/models/backup/uploads` → 分块 PUT `?offset=N` → POST `/api/models/backup/import` → 轮询 job → 显示模型/预设/绑定数量与跳过项；失败 DELETE 上传会话 |
+
+其他对齐点：操作前检查设备 `state.core.status`，运行中拒绝；网页端不校验分块返回的 received_bytes，App 也不再强校验；轮询阶段文案与网页一致。
+
+**真机验证（192.168.3.240:8080）**
+- 导出：`/Download/YUv2资产包/资产包-20261205-011158.assets`，68,059,338 B，文件头 `PK\x03\x04`，文件名从 filename* 正确解码。
+- 导入：把刚导出的包导回同一设备，日志「已导入 12 个模型、11 个预设、11 个绑定」。因网页端规定同名资产自动改名，设备模型数 12 → 24（新增 `_2` 后缀副本），属预期行为。
+
+## 1.9 方案 A：固定底栏布局（v48）
+
+根布局从单一 ScrollView 改为「垂直 LinearLayout + ScrollView(weight=1) + 固定底栏」。启动/停止按钮移出滚动区，固定在屏幕底部，滚动内容时位置不变。
+
+App 原本就是单按钮按状态切换（启动↔停止），底栏保留这个交互，没有拆成两个按钮，避免引入新的状态逻辑。
+
+真机验证：滚动后底栏位置不变；点击启动 → 状态「运行中」、底栏变红显示「停止」、日志「启动成功」；再次点击停止 → 恢复「已停止」、底栏变绿、设备状态 ready。
+
+## 1.10 导出完成强制确认弹窗（v49）
+
+导出成功后不再只弹 toast，而是弹出不可绕过的确认弹窗：
+
+- 展示完整绝对路径 `/storage/emulated/0/Download/YUv2资产包/<设备返回的文件名>`，文本可选中复制。
+- `setCancelable(false)` + `setCanceledOnTouchOutside(false)`，点遮罩、按返回键都关不掉；没有定时 dismiss。
+- 只有点「确认」才 dismiss，并清空 `pendingExportPath`。
+- 状态管理：`onSaveInstanceState` 保存待确认路径，`onCreate` 检查并重建弹窗，旋转屏幕不会丢失；退出时清理引用避免泄漏。
+
+真机验证：弹窗路径正确；点遮罩和返回键后弹窗仍在；点确认后关闭；旋转到横屏再转回，弹窗自动恢复。
+
+## 1.11 发布版本基线（1.0.0 / 100）
+
+只维护 `app/build.gradle` 的 `versionName`，构建脚本自动推导 `versionCode` 并回写 gradle，同时给 aapt2 传 `--version-code` / `--version-name`：
+
+- `1.0.0` → 100
+- `1.0.1` → 101
+- `1.1.0` → 110
+- `2.0.0` → 200
+
+公式 `MAJOR*100 + MINOR*10 + PATCH`。versionName 格式不合法时构建直接报错，不会生成错误版本号。
+
+验证：临时改为 1.0.1 构建得到 101，改回 1.0.0 得到 100；APK manifest 为 `versionCode=100 versionName=1.0.0`；真机从 49 覆盖安装到 100 成功。
+
+签名仍为 debug.keystore，正式发布前必须换正式密钥，否则以后无法升级。
+
+## 1.12 导入/导出二次确认（1.1.0 / 110）
+
+按钮点击后先弹确认框，只有点「确认」才进入原有流程：
+
+| 弹窗内容 | 导出 | 导入 |
+|---|---|---|
+| 操作类型 | 导出资产包 | 导入资产包 |
+| 影响范围 | 板端模型、预设、绑定关系打包；云端/远端仅存引用；原资产不删除 | 模型、预设、绑定合并到当前设备；同名自动改名不覆盖 |
+| 潜在风险 | 加密模型换设备/密钥可能无法恢复；导出期间勿断网 | 跨设备加密模型跳过；不可撤销；先停止运行并备份 |
+
+实现：两个原入口改名为 `performExportAssets` / `performPickAssetBundle`，按钮调用的 wrapper 先显示 `dialog_asset_confirm.xml`。`setCancelable(true)`，取消、返回键、点遮罩都只 dismiss，不执行 `onConfirm`；确认按钮 dismiss 后再执行。原有的忙状态检查、进度、完成弹窗、错误清理全部保留。
+
+真机验证：导出点取消/按返回键后无文件生成、无进度弹窗；点确认后正常导出并出现完成弹窗。导入点取消不打开选择器，点确认才打开。
+
+## 1.13 Wi-Fi 配置原生页（1.2.0 / 120）
+
+主页新增「Wi-Fi 配置」入口，进入 `WifiActivity`：状态卡（模式/已连 SSID/IP/信号/外网）、扫描网络、连接、AP 热点、恢复默认、客户端模式。
+
+接口与网页端一致：`GET /api/network/wifi`、`POST /scan`、`POST /connect {ssid,password}`、`POST /saved/{uuid}/connect`、`POST /ap/apply {ssid,password}`、`POST /client/activate`、`POST /fallback`、`GET /operation`。
+
+关键实现：
+- 网络操作是异步任务，提交后每 1.2 秒轮询 `/operation`（最长 210 秒），网络切换期间容忍 3 次查询失败，与网页端 `wifi-operation.js` 一致。
+- `/api/network/wifi` 不返回 saved 列表，必须单独请求 `/api/network/wifi/saved` 才能识别已保存网络，否则会误弹密码框（已修）。
+- 已保存网络直接连接，未保存网络才输密码（≥8 位）；AP 切换、恢复默认、客户端模式都有二次确认。
+- **R8 必须 keep `WifiActivity`**，否则 Manifest 里的类名和混淆后的类名不一致，点击入口直接 `ActivityNotFoundException`（已修 `proguard-rules.pro`）。
+
+真机验证：状态读取正确（客户端 / Redmi_0E7B中继 / 192.168.3.144 / 外网正常）；扫描从 1 个网络刷新到 2 个；已保存网络走确认弹窗不再要密码；AP/恢复默认确认弹窗点取消后设备网络不变。
+
+后续补测（用户提供 YUAI1 / 12345678）：在原生页扫描到 YUAI1 → 输密码 → 提交 → 轮询期间设备 IP 短暂不可达（与网页端"连接正在切换"场景一致）→ 最终成功。服务端 operation 状态 success，消息「Wi-Fi 已连接，系统会记住此网络」；设备连接 YUAI1，IP 10.62.208.144，信号 81%，外网 full。密码流程、异步轮询、结果回写全部验证通过。
+
+## 1.14 本机热点引导（1.3.0 / 130）
+
+Wi-Fi 配置页「手机热点」区块，按钮「开启手机热点」。目标 SSID=YUAI / 密码=12345678。
+
+**系统限制**：Android 8+ 普通 App 无法通过反射开启系统热点，测试机为 Android 11（API 30），所以不能做真正的"一键自动开启"。实现为：说明弹窗 → 复制名称和密码 / 打开系统设置（android.settings.TETHER_SETTINGS，失败回退 WIRELESS_SETTINGS）→ 用户手动开启 → 返回 App 时 onResume 自动检测热点状态并提示。
+
+状态检测用 WifiManager 隐藏 API 反射（getWifiApState / getWifiApConfiguration），读不到时返回 unknown，不误判为未开启。加 ACCESS_WIFI_STATE 权限。
+
+失败处理：反射调用失败 → 提示允许范围并跳转设置；跳转失败 → toast 提示手动进入；返回后未开启 → "热点尚未开启"；已开启但名称不符 → 提示改名；状态未知 → 提示到系统设置确认。
+
+真机验证：入口与弹窗展示正常；复制名称和密码有 toast；跳转系统热点设置成功；返回后提示"热点尚未开启"。未实际开启手机热点（受系统限制且会改变手机状态），成功路径靠状态检测逻辑覆盖。
+
+1.3.1 文案修正：卡片说明改为「网页打不开，盒子无法连接；开启手机热点后盒子会自动连接。热点名称：YUAI，密码：12345678。」仅改 `phone_hotspot_desc` 字符串，布局、字号、配色、按钮位置均未变。
+
+## 1.15 热点弹窗统一 UI（1.3.3 / 133）
+
+把"开启手机热点"从系统 AlertDialog 换成自定义 Dialog（`dialog_phone_hotspot.xml`），与 `dialog_asset_confirm.xml` / `dialog_export_done.xml` 同一套视觉：
+
+- 卡片 `bg_card` + 18dp padding + 圆角；图标用 `bg_power_icon` + `ic_power_dark`，与主页启动按钮一致。
+- 标题 16sp bold `text_primary`；正文 12sp `text_secondary`；信息框可选中复制、等宽字体。
+- 按钮统一 `bg_button_ghost` + 42dp：取消/复制横排各占一半，主操作「打开系统设置」全宽、`accent` 文字。
+- 全部使用语义色（text_primary/text_secondary/accent/bg_card），不写死颜色，跟随 APP 深色主题。
+- 内容外包 ScrollView，横屏高度不足时可滚动看到全部按钮；无自定义动画，与 APP 其他弹窗一致。
+- 取消 / 遮罩 / 返回键只关闭弹窗，不产生操作；复制与跳转逻辑不变。
+
+真机验证：竖屏弹窗样式与 APP 一致；复制 toast、跳转系统设置、返回状态检测均正常；横屏下主按钮需滚动，滚动后完整可见可点。横屏误触启动按钮已恢复设备为 ready。
+
+## 1.16 热点弹窗文案与复制项调整（1.3.4 / 134）
+
+- 删除 `phone_hotspot_dialog_msg` 首句「Android 11 不允许 App 直接开启系统热点。」，剩余文字改用 `@color/danger` 红色高亮。
+- 热点信息从单一合并框拆成两行：名称行、密码行，各带独立「复制名称」「复制密码」按钮；两次复制分别调用 `ClipData.newPlainText("热点名称", YUAI)` 与 `ClipData.newPlainText("热点密码", 12345678)`，不再合并。
+- 底部「取消」改为全宽，删掉原「复制名称和密码」合并按钮；其余布局、配色、圆角、按钮样式与交互保持不变。
+
+真机验证：红圈句子已消失、剩余文字为红色；点复制名称提示「热点名称已复制」，点复制密码提示「热点密码已复制」，两次提示独立。
+
+## 1.17 移除设备端 AP 热点功能（1.3.5 / 135）
+
+彻底删除 Wi-Fi 配置页的「AP 热点」区块（设备端热点配置）及相关内容：
+
+| 位置 | 删除内容 |
+|---|---|
+| `activity_wifi.xml` | AP 热点标题、SSID/密码输入框、「应用热点」按钮；「客户端模式」按钮；扫描按钮改为全宽 |
+| `WifiActivity.java` | `wifiClientButton` / `wifiApApplyButton` 监听器、`applyAp()`、`apSsid` / `apPassword` 字段及相关赋值 |
+| `ApiClient.java` | `wifiApApply()`、`wifiClientActivate()` 及 `/api/network/wifi/ap/apply`、`/api/network/wifi/client/activate` 调用 |
+| `strings_text.xml` | `wifi_client_mode`、`wifi_ap_section`、`wifi_ap_hint_ssid`、`wifi_ap_hint_password`、`wifi_apply_ap`、`wifi_confirm_ap_*`，以及遗留未用的 `phone_hotspot_dialog_info` / `phone_hotspot_copy_info` / `phone_hotspot_copied` |
+
+全局检索无残留引用。权限与 Gradle 依赖没有专属于 AP 热点的声明：`ACCESS_WIFI_STATE` 供「手机热点」状态检测使用，`CHANGE_WIFI_MULTICAST_STATE` 供 mDNS 使用，均保留。
+
+**保留**：「手机热点」引导（本机开热点）、Wi-Fi 状态/扫描/连接、恢复默认、异步轮询。
+
+回归验证：构建通过；Wi-Fi 页无 AP 区块、无客户端模式，扫描按钮全宽；主页资产导入/导出按钮与固定底栏完好；启动→运行中（240 帧）→停止→ready；WiFi 扫描正常。设备最终状态 ready。
+
+## 1.18 设备 IP 一键使用（1.3.6 / 136）
+
+Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「使用」按钮（无 IP 时隐藏）。点击后通过 `setResult` 把 `IP:8080` 回传给 MainActivity，`onActivityResult` 调用 `adoptBase()` 填入后台地址输入框、持久化到 SharedPreferences、重建 ApiClient 并 `fetchState()`，最后回到首页。
+
+`ApiClient.normalize()` 会自动给裸 `IP:8080` 补 `http://`，所以按用户要求只传 `IP:8080`，不额外拼协议头。
+
+真机验证：按钮出现在 IP 行右侧；点击后回到首页，地址栏为 `192.168.3.144:8080`，状态卡正常显示「已停止 / 当前模型」，说明新地址可用。地址栏当前停留在测试回填的 `.144`，可手动改回 `.240`。
+
+## 1.19 控制台深链入口回滚（1.4.1 / 141）
+
+1.4.0 加入的深链入口已彻底移除：
+
+- 删除 `DeepLink.java` 整个文件。
+- `AndroidManifest.xml` 移除 `yuremote://console` intent-filter，`WebConsoleActivity` 的 `exported` 从 true 恢复为 false。
+- `WebConsoleActivity.java` 恢复原始初始化（`base + "/#/control/hotkeys"`）与 `applyRouteFix()`；移除 `deepLink` 字段、深链 notice、参数注入 JS、license 门禁 JS、`postDelayed` 回读。
+
+全局检索无残留（`DeepLink` / `deepLink` / `yuremote` / `__yuDeepLink` / `__yuPresetDone` / `LICENSE_ROUTE` 等）。版本号用 1.4.1/141 而非降回 1.3.6，因为系统禁止降级安装。
+
+验证：构建通过；`yuremote://console/...` 已无法解析（Activity not started, unable to resolve Intent）；主页四项功能完好；手动点「控制中心」正常打开并停在默认「热键与类别」页。
+
+## 1.20 一键切换模型（1.5.0 / 150）
+
+范围：主页「当前模型」行下方新增全宽「⇄ A ⇄ B」按钮；模型选择弹窗顶部新增「一键切换预设」配置区（存为 A / 存为 B）。两个模型 ID 持久化在 SharedPreferences（`quick_model_a` / `quick_model_b`）。
+
+配置方式：逐级选择目标模型 → 打开「切换模型」弹窗 → 点「存为 A」或「存为 B」，把当前模型保存为对应预设；两个预设不能相同（相同则 toast 拒绝）。按钮文案实时显示两个预设名。
+
+切换流程：点击一键切换 → 取非当前的预设 → 调 `POST /api/models/select {model_id}` → 成功后更新 `currentModelId`、模型名、toast、日志、`fetchState()`；切换中禁用按钮 2 秒防重复点击。未配置两个预设时 toast 提示并打开配置弹窗；预设模型已不存在时提示重新配置；网络异常复用 `switchModel()` 的 catch（toast + 日志，状态不变）。切换完成后主页模型名与设备实际配置一致。
+
+真机验证：配置 A=HY_CF_V8N_1015_320、B=7-cfv26s-256x 后按钮文案正确；点击一键切换双向切换均成功，设备 config.model_id 与主页「当前模型」同步。未配置时点击能打开配置弹窗。
+
+## 1.21 一键切换 UI 改为 B 版双卡片（1.6.0 / 160）
+
+按 UI 设计稿把原单行按钮替换为双槽位卡片：
+
+- 短名规则：`display_name` 去 `.rknn` → 按 `_`/`-` 切分取前两段，若结果 ≤5 字符且还有第三段则取前三段，最长 12 字符。`HY_CF_V8N_1015_320.rknn` → `HY_CF_V8N`，`7-cfv26s-256x.rknn` → `7-cfv26s`。
+- 卡片 72dp 高、8dp 间距、8dp 圆角；新增 4 个 drawable 对应当前/空闲/未配置/失效态。
+- 五态：当前（accent 1dp 边+淡底+「当前」标签，不可点）、可切换（「点击切换」）、切换中（双卡 alpha .55 + 「切换中」）、未配置（虚线边 + 常驻配置按钮）、失效（danger 边 + 「模型已移除」）。
+- 交互：点非当前卡即切换；当前卡点击无动作；长按任一卡进配置弹窗；未配置/失效时浮出配置按钮。
+
+真机验证：A/B 配置后卡片显示正确短名；当前卡高亮、对侧「点击切换」；点 B 切到 7-cfv26s-256x、点 A 切回 hy_cf_v8n_1015_320；切换中状态与 toast 正确；点当前卡不改变模型；长按打开配置弹窗。
+
+## 1.22 长按配置保存修复（1.6.1 / 161）
+
+修复：长按预设卡片进入模型弹窗后，选模型只切换当前模型、不写回预设槽位。
+
+新增 `quickConfigSlot` 状态记录长按目标槽位（A/B，null = 普通模式）：长按 A/B 分别置 "A"/"B"，「切换模型」和「配置」按钮置 null，弹窗关闭/早退时清空。弹窗副标题在配置模式显示「配置预设 X · 选中后保存并切换」。模型行点击时若处于配置模式，先调 `saveQuickPresetForSlot(slot, id)` 写回槽位（槽位冲突则 toast 拒绝并中止），再 `switchModel()`；普通模式保持原行为只切换。顺带清理了重复注册两次的 `setOnDismissListener`。
+
+真机验证：长按 A 选 `xz806_v11s_256_raw6` → 卡片 A 变 `xz806_v11s` 且设备切到该模型；普通「切换模型」选 `TY_v11s_320` → 只切当前模型、A/B 不变；弹窗「存为 B」按钮仍能把当前模型存入 B。原有行为未受影响。
+
+## 1.23 修复重启后首页误判预设未配置（1.6.2 / 162）
+
+根因：首页 `renderQuickCard()` 用 `modelAvailable(id)` 判断槽位有效性，而该函数在 `lastPayload == null`（启动/升级后状态包未到，或设备暂时不可达）时返回 false，被当成"模型已移除/未配置"。弹窗则用 `modelName(id)` 在 lastPayload 为空时兜底返回 id，所以弹窗照常显示上次选的模型。两处对"状态未知"的语义不一致；且 `fetchState()` 成功后没有调用 `refreshQuickSwitchButton()`，误判状态会一直挂着。
+
+修复：
+1. `modelAvailable()` 改为三态语义——`lastPayload == null` 或模型列表为空时返回 true（未知不判失效），只有拿到列表且找不到该 id 才返回 false。
+2. 新增 `KEY_QUICK_A_NAME` / `KEY_QUICK_B_NAME`，保存预设时一并缓存 display_name；`modelName()` 优先实时列表、其次缓存名、最后 id，重启后不依赖网络也能显示正确短名。
+3. `fetchState()` 成功渲染后调用 `refreshQuickSwitchButton()`，状态到齐后刷新卡片。
+
+真机验证：重启后启动瞬间（状态未加载）首页即显示 `7-cfv26s` / `HY_CF_V8N`，无"未配置"；状态加载后保持不变；弹窗内显示完整名 `7-cfv26s-256x.rknn` / `HY_CF_V8N_1015_320.rknn`，与首页同源。
+
+## 1.24 连接后自动获取当前模型信息（1.6.3 / 163）
+
+| 维度 | 实现 |
+|---|---|
+| 获取时机 | 启动 `onCreate` 与 `adoptBase()` 连接成功后立即 `fetchState()`；后续 1.5s 轮询持续同步 |
+| 获取方式 | `GET /api/state`，从 `config.model_id` 定位当前模型，在 `models[]` 里按 id 匹配 `display_name` 与 `game_profile`；匹配不到时用 `state.detection.model_name` 兜底 |
+| 展示位置 | 主页「当前模型」行：左侧模型名（14sp text_primary），右侧模型类型（11sp text_hint，如 CF / 通用）；预设卡片与切换逻辑不变 |
+| 内容范围 | 当前模型 display_name + 游戏类型；不展示模型 id、路径、参数等内部字段 |
+| 失败处理 | 拿不到模型时保留上次显示值，右侧显示红色「模型信息获取失败」；首次失败时状态栏 + toast + 日志各提示一次，`modelInfoFailedNotified` 标记防轮询刷屏；恢复成功后自动重置标记 |
+
+启动初期右侧显示「正在获取模型信息…」，避免空占位。顺带清理 `renderStatus()` 中重复调了三次的 `refreshQuickSwitchButton()`。
+
+真机验证：连接成功后「当前模型」显示 `HY_CF_V8N_1015_320.rknn`，右侧显示类型 `CF`；预设卡片、切换按钮、双卡状态均正常。
+
+## 1.25 一键切换功能排查与副作用修复（1.6.4 / 164）
+
+对自研的一键切换模型功能做完整排查，确认不干扰原版网页功能。发现并修复 5 个隐患：
+
+| 隐患 | 修复 |
+|---|---|
+| `modelName()` 缓存二元判断：非 A 的 id 全读 B 的缓存名，保存新预设时可能串名 | 严格匹配槽位，两个 `if/else if`，都不匹配返回 id |
+| `saveQuickPreset()` 在写入前查名字，新 id 查不到自己缓存 | 改为显式传 `displayName`；新增 `itemName()` 只查实时列表不走缓存 |
+| 切换失败时 `quickSwitching` 不清除，卡片卡在「切换中」2 秒 | 失败回调同步清除并刷新 |
+| `postDelayed` 2 秒回调无生命周期保护 | 加 `isFinishing()` 检查 |
+| `switchModel()` 成功回调无条件清 `quickSwitching`，侵入原版流程 | 仅在 `quickSwitching` 为真时清除 |
+
+排查结论：一键切换只用新增的 SharedPreferences 键（`quick_*`），与原有 `base_url`/`last_good_base`/`adapt_port` 无冲突；只调原版 `POST /api/models/select`，不改设备端网页代码，WebView 无深链残留注入；原版逐级选择、原版切换模型、网页控制台入口均未改动。
+
+真机验证：主页状态正常；原版「切换模型」弹窗以普通模式打开，选模型只切当前（hy_cf_v8n_1015_320）、A/B 预设不变；网页控制台正常进入（该设备 WebView 内核 Chromium 83 的拦截提示是既有环境问题，与本次改动无关）。
+
+## 1.26 预设备注功能（1.7.0 / 170）
+
+按 B 方案为预设 A/B 增加备注，显示在模型短名左侧，格式「（备注）短名」。
+
+| 模块 | 实现 |
+|---|---|
+| 存储 | `quick_note_a` / `quick_note_b`，与模型 ID 同存 SharedPreferences，互不影响 |
+| A 入口 | A 为当前态禁切，备注文字本身可点（空时显示「添加备注」），不与卡片切换冲突 |
+| B 入口 | B 整卡可切，右端独立「备注」按钮作编辑入口，子 View 消费点击不冒泡触发切换；备注文字只显示不响应点击 |
+| 弹窗 | `AlertDialog` + `EditText` + 取消/确认，复用现有确认弹窗样式；输入框 singleLine，上限 40 字 |
+| 校验 | 确认时 trim；留空即清除备注；`isFinishing()` 保护避免销毁后弹窗 |
+| 显示 | `truncateNote()` 将备注压到 8 字加省略号；整串由 `ellipsize=end` 兜底，短名优先；A 空时保留入口文字，B 空时彻底隐藏不占位 |
+
+备注不参与「两个预设不能相同」校验——该校验只针对模型 ID。
+
+真机验证：A/B 入口位置正确；A 输入 xunlian 显示（xunlian）7-cfv26s；B 输入 15 字符显示（abcdefgh…）且模型未被切换（仍是 ty_v11s_320）；A 清空后回到「添加备注」。
+
+## 1.27 移除预设备注功能（1.7.2 / 172）
+
+按用户要求彻底删除 1.7.0/1.7.1 加入的预设备注功能：
+
+- Java：删 `KEY_QUICK_NOTE_*` 常量、`quickNoteA/B` 字段与绑定、点击监听、`quickNote()` / `saveQuickNote()` / `clearNotesForOldModel()` / `truncateNote()` / `showNoteDialog()` / `renderQuickNote()` 方法、两处 `renderQuickNote()` 调用、模型变化检测与切换回调中的清空备注逻辑。
+- 布局：A/B 卡第二行从「备注文字 + 短名」恢复成单个 `quickNameA/B`；删除 `dialog_note_input.xml`。
+- 资源：删 `quick_note_*` 全部字符串。
+- 清理 `AlertDialog` 导入（已无使用）。
+
+全局检索 `quick_note` / `quickNote` / `NoteDialog` / `truncateNote` / `clearNotesForOldModel` / `renderQuickNote` / `dialog_note_input`：零残留。
+
+真机验证：构建通过；主页卡片只有短名、无备注入口；点 B 卡仍正常切换到 ty_v11s_320；模型信息行与类型标签正常。
+
+## 1.28 热键全部禁用警示（1.8.0 / 180）
+
+| 维度 | 实现 |
+|---|---|
+| 判定条件 | 与网页端一致：`/api/state` 的 `state.aim.hotkeys_suspended === true` |
+| 触发时机 | 每次 `fetchState()` 回读成功、`applyRuntime()` 渲染时立即判定；启动连接成功与 1.5s 轮询都覆盖 |
+| 红色蒙层 | `#33D9536A`（accent 红 #D9536A + 20% 不透明度），铺满整个首页根容器，覆盖全部区域及所有层 |
+| 水印文案 | 「热键已全部禁用」 |
+| 水印样式 | 24sp 粗体、红色半透明 `#26D9536A`（15%）；斜向 -25° 平铺，每 320x240dp 一个；运行时生成 Bitmap 用 `Shader.TileMode.REPEAT` 平铺 |
+| 水印层级 | 蒙层与水印层置于 FrameLayout 最上层，`clickable=false` / `focusable=false`，不拦截触摸 |
+| 恢复逻辑 | `hotkeys_suspended` 为 false 或缺省时两层设 `GONE`，恢复默认 `@color/bg` 背景且不显示水印 |
+
+布局根节点由 `LinearLayout` 改为 `FrameLayout`，原内容包进 `mainContentLayer`，末尾叠两层。
+
+真机验证：设备当前 `hotkeys_suspended=true`，首页显示红色蒙层与斜向平铺水印，文字内容清晰可辨；点预设 A/B 卡片均能正常切换，水印层不阻挡交互。
+
+## 2. 目录结构
+
+```
+YuRemote/
+├─ app/src/main/
+│  ├─ java/com/yu/remote/
+│  │  ├─ MainActivity.java      # 主界面：轮询、启停、切换模型、重启/关机、自动适配、网络回调
+│  │  ├─ ScanActivity.java      # 网段扫描页（端口/超时/过滤/一键接入）
+│  │  ├─ ApiClient.java         # HTTP 封装：GET/POST/JSON POST、主机名→IPv4、mDNS 兜底、同源头
+│  │  ├─ MdnsResolver.java      # 手写 mDNS（RFC 6762）A 记录查询 + 60s 缓存
+│  │  └─ NetworkScanner.java    # 多网卡识别 / CIDR 展开 / TCP 探测 / YU 设备指纹
+│  ├─ res/
+│  │  ├─ layout/                # activity_main, activity_scan, item_scan_host,
+│  │  │                         # dialog_model_picker, dialog_confirm, dialog_simulate
+│  │  ├─ drawable/              # 18 个手写 shape/vector，全矢量无位图
+│  │  └─ values/                # colors.xml, strings.xml, themes.xml
+│  └─ AndroidManifest.xml
+├─ scripts/
+│  ├─ build_apk.sh              # aapt2 → javac → d8 → zipalign → apksigner
+│  └─ applied-patches/          # 历史一次性改动脚本（存档，勿重跑）
+├─ verify/                      # JVM 验证：shim + GuardTest，桌面跑 ApiClient
+├─ docs/                        # 三份实现文档 + 真机截图
+├─ YuRemote-v1.apk              # 成品
+├─ README.md / DELIVERY.md
+├─ debug.keystore               # 签名证书（口令 android）
+└─ settings.gradle / build.gradle / app/build.gradle / gradle.properties
+```
+
+---
+
+## 3. 运行环境与依赖
+
+### 3.1 手机端（运行 APK）
+
+| 项 | 要求 |
+|---|---|
+| 系统 | Android 5.0（API 21）及以上 |
+| 实测机型 | 努比亚 NX629J（Android 11 / API 30） |
+| 网络 | 与 YU 设备处于**同一局域网**（同一 Wi-Fi / 同网段） |
+| 权限 | 仅 `INTERNET`、`ACCESS_NETWORK_STATE`、`CHANGE_WIFI_MULTICAST_STATE`（mDNS 组播锁需要） |
+| 第三方库 | **零依赖**，只用平台 SDK + `HttpURLConnection` + `org.json` |
+
+无账号、无云端、无埋点，全部请求直连局域网设备。
+
+### 3.2 目标设备端
+
+| 项 | 要求/实测 |
+|---|---|
+| 设备 | YU v2 推理控制台（实测控制台 `app_version = v2.385`） |
+| 端口 | HTTP 8080（可改，扫描页支持自定义端口） |
+| 必需接口 | `/api/state`、`/api/control/start|stop`、`/api/models/select`、`/api/system/reboot|poweroff` |
+| 主机名 | 默认用 `aiassistance-v2.local`（也可直接填 IP） |
+| 同源校验 | 设备端校验 `Origin`/`Referer` 与 `Host` 一致，否则 403 |
+
+### 3.3 构建环境（二选一）
+
+**方式 A：命令行（已验证）**
+
+| 依赖 | 版本/位置 |
+|---|---|
+| 操作系统 | Windows 10/11 + Git Bash（脚本用 `cygpath` 转路径，Linux/macOS 不适用） |
+| JDK | 17（`../toolchain/jdk/jdk-17.0.21.1+2`） |
+| Android SDK | platforms/android-34 + build-tools 34.0.0（`../toolchain/android-sdk`） |
+| Python | 3.x（仅打包步骤追加 dex 用） |
+| Gradle | 不需要 |
+
+**方式 B：Android Studio**
+
+AGP 8.5.2 / Gradle 8.5.2 / compileSdk 34 / minSdk 21 / targetSdk 34，`android.useAndroidX=false`（纯平台组件）。
+
+---
+
+## 4. 构建与安装
+
+```bash
+# 命令行出包（会清空 build/）
+cd YuRemote
+bash scripts/build_apk.sh
+# 产物：build/YuRemote.apk
+
+# 安装
+adb install -r YuRemote-v1.apk
+```
+
+国产 ROM（努比亚/红魔、MIUI 等）若报 `INSTALL_FAILED_USER_RESTRICTED` / `INSTALL_CANCELED_BY_USER`：
+
+1. 先亮屏解锁（熄屏状态必失败）；
+2. 开发者选项里打开「USB 安装」；
+3. 临时关闭安装校验后重试：
+
+```bash
+adb shell settings put global verifier_verify_adb_installs 0
+adb shell settings put global package_verifier_enable 0
+adb install -r YuRemote-v1.apk
+adb shell settings put global verifier_verify_adb_installs 1
+adb shell settings put global package_verifier_enable 1
+```
+
+---
+
+## 5. 功能清单
+
+| # | 功能 | 入口 | 接口 | 状态 |
+|---|---|---|---|---|
+| 1 | 启动 / 停止（单按钮切换，绿↔红） | 主界面中部大按钮 | `POST /api/control/start`、`/stop` | 已验证 |
+| 2 | 真实重启设备 | 标题右侧「重启」 | `POST /api/system/reboot` | 已验证（掉线 20–25s，自动重连） |
+| 3 | 真实关机 | 标题右侧「关机」 | `POST /api/system/poweroff` | 已验证（设备断电，需手动上电） |
+| 4 | 切换模型（按游戏分组，仅显示模型名） | 状态卡「切换模型」 | `POST /api/models/select` | 已验证（切换后启动实测出帧） |
+| 5 | 状态轮询（1.5 s） | 自动 | `GET /api/state` | 已验证 |
+| 6 | 运行指标展示（帧率/延迟/授权/错误） | 状态卡 | 同上 | 已验证 |
+| 7 | 后台地址配置 | 顶部地址栏 + 保存 | — | 已验证 |
+| 8 | 地址自动适配与回退 | 失败 3 次 / 切网 / 地址清空 | — | 已验证四类场景 |
+| 9 | 多网卡识别（Wi-Fi/USB 共享/有线/热点） | 自动 | — | 已验证枚举逻辑 |
+| 10 | 网段扫描 + 设备指纹 + 一键接入 | 「扫描设备」 | `GET /api/state`（指纹） | 已验证 |
+| 11 | mDNS 主机名解析（`.local`） | 自动 | — | 已验证 |
+| 12 | 仅 IPv4（拒 IPv6、防 MalformedURL） | 自动 | — | 已验证 |
+| 13 | 操作日志（时间戳 + HTTP 状态码） | 底部 | — | 已验证 |
+| 14 | 请求期间置灰防连点 / 电源动作互斥 | 自动 | — | 已验证 |
+| 15 | 网页控制中心（WebView 承载设备控制台） | 主界面「控制中心」入口 | 控制台自身接口 | 已实现；本机受内核限制（见限制 13） |
+| 16 | 自适应图标（前景矢量 + 背景层 + 旧版位图） | 桌面启动器 | — | 已实现（矢量 + 5 档 PNG） |
+| 17 | 浏览器选择与回退 | 控制中心顶栏「浏览器」 | 系统 PackageManager | 已验证（列表/记忆/回退） |
+
+---
+
+## 6. 接口清单（App 实际调用）
+
+| 方法 | 路径 | 请求体 | 用途 |
+|---|---|---|---|
+| GET | `/api/state` | — | 状态 + 模型清单 + 配置（1.5 s 轮询） |
+| POST | `/api/control/start` | 空 | 启动推理 |
+| POST | `/api/control/stop` | 空 | 停止推理 |
+| POST | `/api/models/select` | `{"model_id":"..."}` | 切换模型 |
+| POST | `/api/system/reboot` | 空 | 重启设备 |
+| POST | `/api/system/poweroff` | 空 | 关机 |
+
+统一约定：响应 `{"ok":true,"data":{...}}` 或 `{"ok":false,"error":"..."}`；`Origin`/`Referer` 必须与被连接的 Host 一致（否则 403）。
+
+---
+
+## 7. 可配置项
+
+| 位置 | 键/文件 | 默认值 | 说明 |
+|---|---|---|---|
+| SharedPreferences `yu_remote` | `base_url` | `http://aiassistance-v2.local:8080` | 后台地址 |
+| 同上 | `last_good_base` | 空 | 上次可用地址，自动适配回退用 |
+| 同上 | `scan_port` | 8080 | 扫描端口 |
+| 同上 | `scan_timeout` | 300 ms | 单机探测超时 |
+| `res/values/colors.xml` | `accent`/`bg`/`surface`/`danger` 等 | 见文件 | 全局配色 |
+| `ApiClient.java` | `CONNECT_TIMEOUT_MS` / `READ_TIMEOUT_MS` | 4000 / 8000 | 超时 |
+| `MainActivity.java` | 轮询间隔 | 1500 ms | `fetchState` 调度 |
+| `NetworkScanner.java` | `MAX_HOSTS` / 并发数 | 254 / 48～64 | 扫描规模 |
+
+---
+
+## 8. 已知限制
+
+1. **关机后无法远程开机**。`poweroff` 是真实断电，只能手动按电源键恢复；重启可以自动重连（最长等 120 秒）。
+2. **`.local` 依赖路由器**。若路由器不广播 mDNS 名字，`aiassistance-v2.local` 解析失败——此时用 IP，或点「扫描设备」自动发现。
+3. **设备端强同源校验**。App 连接的是解析后的 IP 时，`Origin`/`Referer` 也必须写该 IP；写成主机名会被拒（403「请从设备控制台页面执行此操作」）。已按此实现，二次开发时不要改动这三个头的配合关系。
+4. **仅支持 IPv4**。`java.net.preferIPv4Stack=true` + 解析结果强制 `Inet4Address`，IPv6-only 网络不可用（产品定位就是局域网 IPv4）。
+5. **无鉴权**。设备接口本身不带认证，App 也未加；任何能访问该端口的人都能控制设备，务必只在可信局域网使用。
+6. **明文 HTTP**。Manifest 开启 `usesCleartextTraffic`，用于局域网 IP 直连；不要在公网暴露该端口。
+7. **扫描按真实掩码**。/23、/22、/16 等按网卡真实前缀全扫；仅 /15 及更小掩码截到 /16（`MAX_HOSTS` 65534）。大网段自动提高并发到 256 线程，自动适配在主机数 >2048 时把单机超时降到 200ms。跨网段（手机路由不可达的网段）仍需手动填地址。
+8. **多设备时靠启发式选择**。同网段有多台 YU 设备时，优先「上次可用主机 → 当前配置主机 → 扫描结果第一台」，不是绝对准确。
+9. **构建脚本绑定 Windows**。`build_apk.sh` 用 `cygpath`，Linux/macOS 需走 Gradle。
+10. **versionName 固定 v1**。按产品要求不改；版本迭代靠 `versionCode`（当前 7，每次出包 +1）区分，否则无法覆盖安装。
+11. **重启期间的自动适配被抑制**。避免对着已关机设备狂扫；若设备重启后换了 IP，需等轮询恢复或手动点「自动适配地址」。
+12. **界面为固定竖屏尺寸适配**。实测机型 1080×2340；极端小屏/平板未做专门适配。
+13. **网页控制中心依赖系统 WebView 内核 ≥ Chromium 90**。控制台 v2.410 使用 ES2021 语法（`??=` 等），实测机 WebView 为 83.0.4103.120，`app.js` 直接解析失败，页面无法操作。App 已检测内核并给出提示 + 「用系统浏览器打开」兜底；要真正在 App 内使用，需先升级 Android System WebView（本机无 Play 商店，需系统更新或侧载）。
+14. **图标内容不是居中裁切的**：提供的成品图中 YU 偏左、v2 靠右，直接塞进自适应画布会被圆形遮罩切掉 v2；已按内容包围盒重新居中缩放（内容宽占画布 56%）。
+15. **外部浏览器只认系统 DNS**：`.local` 地址在交给外部浏览器前会先用 mDNS 换成 IP，mDNS 失败时退回主界面记录的 `last_good_base`；两者都拿不到时仍会传主机名，浏览器可能打不开。
+16. **浏览器列表依赖包可见性声明**：Manifest 的 `<queries>` 只声明了 http/https，其他协议的应用不会出现在选择器里。
+17. **网页控制中心的登录态**：控制台没有账号体系，状态由设备端维护；App 侧仅持久化 Cookie 与 DOM Storage，不做凭据注入。
+
+---
+
+## 9. 验证记录（真机 NX629J）
+
+| 场景 | 方法 | 结果 |
+|---|---|---|
+| 首次启动 | `pm clear` 后冷启 | 默认主机名连上，本机 IP 显示纯 IPv4，无崩溃、无 IPv6 异常 |
+| 启停 | 点击单按钮两次 | 绿「启动」→ 运行中，红「停止」→ 已停止，日志与状态一致 |
+| 真实重启 | 点击确认 | PC 每 2 s 探测：`200 → 000×4 → 503 → 200`，掉线约 20–25 s；App 自动重连 |
+| 真实关机 | 点击确认 | HTTP 000 + ICMP 100% 丢包；App 提示设备已关机 |
+| 切换模型 | 弹窗选择 3 个不同模型 | `config.model_id` 三次均落库，切换后启动实测 238 帧/秒 |
+| 地址清空 | 清空后失焦 | 静默回退到可用地址，界面无任何提示文案 |
+| 不可达地址 | 填 `192.168.50.1` | 3 次失败后回退，Toast「配置回退成功」 |
+| 不可解析主机名 | 填 `nope.local` | 明确提示后 14 s 内回退 |
+| 无端口地址 | 填 `192.168.3.240` | 自动补 `:8080` 并连通 |
+| IPv6 输入 | `fe80::1` 等三种写法 | JVM 侧验证：均返回「仅支持局域网 IPv4」，无崩溃 |
+| 网页控制中心入口 | 点击入口 | 进入 WebConsoleActivity，顶部显示地址与刷新 |
+| 内核检测 | 本机 WebView 83 | 弹出「内核过低」提示，提供重试与系统浏览器打开 |
+| 浏览器兜底 | 点「用系统浏览器打开」 | 努比亚浏览器打开控制台，菜单与卡片渲染正常 |
+| 左上角返回 | 在「移动控制」点 ‹ | 直接关闭网页回 App 首页，不做网页历史回退 |
+| 硬件返回键 | 同场景按系统返回 | 先回「热键与类别」，再按才退出（行为未变） |
+| 网页控制中心实机 | 小米 14（WebView 157） | 控制台完整加载：三 Tab、热键卡片、底部导航、移动布局 |
+| 控制台写回 | WebView 内改「延迟锁定」0→50 | 服务端 `acquire_delay_ms=50`，随后还原为 0 |
+| 浏览器选择（小米 14） | 选 com.android.browser | 顶栏显示包名，重开页面后仍保持该选择 |
+| 浏览器选择 | 选「夸克」后打开 | 夸克收到请求并加载（地址已换 IP） |
+| 指定浏览器失效 | 临时禁用夸克后打开 | 自动回退努比亚浏览器，偏好被清空回「系统默认」 |
+| 系统默认兼容 | 选「系统默认」 | 走原生 ACTION_VIEW，与改动前一致 |
+| 控制台可运行性对照 | 夸克 10.21 打开同一 URL | 完整渲染 热键与类别、一键禁用、卡片开关 |
+
+---
+
+## 10. 二次开发索引
+
+| 想改什么 | 改哪里 |
+|---|---|
+| 接口路径 / 加请求头 / 加鉴权 | `ApiClient.java`（所有请求走 `request()`，单点） |
+| 轮询频率、状态渲染 | `MainActivity.fetchState()` / `applyRuntime()` / `renderToggle()` |
+| 电源动作流程 | `MainActivity.confirmPowerAction()` / `runPowerAction()` / `waitDeviceBack()` |
+| 模型弹窗分组规则 | `MainActivity.normalizeGame()` / `gameRank()` |
+| 扫描行为 | `NetworkScanner.MAX_HOSTS`、`scan()` 并发、`fingerprint()` |
+| 配色与圆角 | `res/values/colors.xml` + `res/drawable/bg_*.xml` |
+| 默认后台地址 | `MainActivity.DEFAULT_BASE` |

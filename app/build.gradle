@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.yu.remote'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.yu.remote"
+        minSdk 21
+        targetSdk 34
+        versionCode 180
+        versionName "1.8.0"
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// 本工程不依赖 AndroidX / 第三方库：仅用平台 SDK + HttpURLConnection + org.json
