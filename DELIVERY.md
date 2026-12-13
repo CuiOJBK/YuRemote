@@ -366,6 +366,18 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 
 真机验证：入口打开正常；读到"未启用"与 iptables 提示；扫描正常；拉黑 192.168.176.50 后状态"已启用"、设备端一致；非法 999.1.1.1 按钮禁用；清除后恢复空列表、设备端一致。
 
+## 1.31 黑名单入口迁移至 Wi-Fi 页（1.9.1 / 191）
+
+按用户要求，仅调整入口位置与页面布局，不改点击行为、跳转、黑名单管理逻辑及既有功能。
+
+- 主页：删除 `lanBlockEntryButton` 视图与点击监听。
+- Wi-Fi 页：`activity_wifi.xml` 在「扫描」按钮下方加入同名按钮；`WifiActivity` 用 `startActivity(new Intent(this, LanBlockActivity.class))` 跳转，与迁移前完全一致（不取返回结果，不影响 Wi-Fi 页 `REQUEST_WIFI` 流程）。
+- `LanBlockActivity` 及其 `parentActivityName=".MainActivity"` 未改，返回键行为保持原样。
+
+真机验证：主页无黑名单入口；Wi-Fi 页新入口可见；点击进入 `LanBlockActivity`，读到"未启用"与 iptables 提示；按返回键回到 `WifiActivity`。
+
+**版本号规则（用户明确要求）**：以后小版本更新递增 0.0.1（1.9.1 → 1.9.2）；大版本更新必须先得到用户明确通知，不自行提升主版本。
+
 ## 2. 目录结构
 
 ```

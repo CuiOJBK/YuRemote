@@ -82,6 +82,14 @@ public class WifiActivity extends Activity {
                 reload(true);
             }
         });
+
+        // 局域网黑名单入口：仅做页面跳转，黑名单管理逻辑在 LanBlockActivity 内
+        findViewById(R.id.lanBlockEntryButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(WifiActivity.this, LanBlockActivity.class));
+            }
+        });
         findViewById(R.id.phoneHotspotButton).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
