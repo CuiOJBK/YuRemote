@@ -9,6 +9,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -73,6 +75,8 @@ public class WebConsoleActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_web_console);
         ThemeKit.applyWindow(this);
+        // 重新进入网页控制台 = 重新进入授权流程入口，允许再次同步弹出激活页
+        ActivationGate.onAuthorizationFlowReentered();
 
         MdnsResolver.acquire(this);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -517,9 +521,46 @@ public class WebConsoleActivity extends Activity {
         super.onBackPressed();
     }
 
+    private final Handler licenseWatchHandler = new Handler(Looper.getMainLooper());
+    private boolean licenseWatchRunning;
+
+    /**
+     * 网页端「需要输入激活码的授权流程」出现时同步拉起原生激活页，轮询 1s。
+     * 信号取控制台的真实行为（app.js redirectToActivationPage）：
+     *   跳转 ?activation=1 激活页路由 / document.title 变「设备激活」；
+     *   license-locked class 仅作兼容保留（旧分支才写这个 class）。
+     */
+    private final Runnable licenseWatchTask = new Runnable() {
+        @Override
+        public void run() {
+            if (webView == null || isFinishing() || !licenseWatchRunning) {
+                return;
+            }
+            webView.evaluateJavascript(
+                    "(function(){try{var gate=/[?&]activation=1/.test(location.search)||document.title==='\\u8bbe\\u5907\\u6fc0\\u6d3b'||(document.body&&document.body.classList.contains('license-locked'));return gate?'1':'0';}catch(e){return '0';}})();",
+                    new android.webkit.ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if (isFinishing() || !licenseWatchRunning) {
+                                return;
+                            }
+                            if ("\"1\"".equals(value) && ActivationGate.mayPrompt()) {
+                                Intent intent = new Intent(WebConsoleActivity.this, LicenseActivity.class);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                startActivity(intent);
+                            }
+                            licenseWatchHandler.postDelayed(licenseWatchTask, 1000);
+                        }
+                    });
+        }
+    };
+
     @Override
     protected void onResume() {
         super.onResume();
+        licenseWatchRunning = true;
+        licenseWatchHandler.removeCallbacks(licenseWatchTask);
+        licenseWatchHandler.post(licenseWatchTask);
         if (webView != null) {
             webView.onResume();
         }
@@ -527,6 +568,8 @@ public class WebConsoleActivity extends Activity {
 
     @Override
     protected void onPause() {
+        licenseWatchRunning = false;
+        licenseWatchHandler.removeCallbacks(licenseWatchTask);
         if (webView != null) {
             webView.onPause();
         }

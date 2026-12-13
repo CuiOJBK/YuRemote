@@ -9,6 +9,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -28,6 +29,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -72,7 +74,7 @@ public class MainActivity extends Activity {
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     /** 网络请求用独立线程池，避免和轻量本地任务互相堵。 */
     private final ExecutorService netPool = Executors.newFixedThreadPool(3);
-    private final LogPanel logPanel = new LogPanel(LOG_MAX_LINES);
+    private final LogPanel logPanel = LogPanel.shared();
 
     /** 同一时刻只允许一个状态请求在飞，慢请求不排队。 */
     private volatile boolean pollInFlight;
@@ -95,22 +97,46 @@ public class MainActivity extends Activity {
     private java.util.concurrent.atomic.AtomicBoolean adaptCancelFlag;
     private View statusDot;
     private TextView modelValue;
-    private TextView perfValue;
-    private TextView licenseValue;
-    private TextView errorValue;
-    private TextView logView;
-    private View restartButton;
-    private View powerButton;
     private View themeButton;
     private ImageView themeButtonIcon;
+    private View deviceEntryButton;
+    private View connectionStrip;
+    private View configPanel;
+    /** 面板展开意图：null=用户未干预（按连接状态自动引导），true/false=用户手动选择，轮询不得覆盖。 */
+    private Boolean configUserChoice;
+    /** 上一次连接状态，用于识别「刚断开」的引导时机。 */
+    private Boolean lastConnected;
+    private View connectionDot;
+    private TextView connectionLabel;
+    private TextView connectionDetail;
+    private View previewContainer;
+    /** 预览画面 + 提示语：开关关闭时整体隐藏，开关行保留以便重新开启。 */
+    private View previewBody;
+    private ImageView previewView;
+    private TextView previewPlaceholder;
+    private TextView previewStatusText;
+    private Switch previewSwitch;
+    private TextView metricFpsValue;
+    private TextView metricLatencyValue;
+    private TextView metricTempValue;
+    /** P0-1 低帧预览：解码与断流重连都在 MjpegView 里。 */
+    private MjpegView mjpeg;
+    /** 点击预览区的全屏弹窗与最近一帧；全屏画面随流刷新，不静止。 */
+    private Dialog fullscreenDialog;
+    private ImageView fullscreenView;
+    private Bitmap lastFrame;
+    private View restartButton;
+    private View powerButton;
     private Dialog simDialog;
-    /** 是否正在执行重启/关机（含等待重连），期间忽略重复点击。 */
-    private boolean powerActionBusy;
-    /** 电源动作过渡期：抑制自动适配，避免重启期间白扫 254 台主机。 */
-    private boolean powerTransition;
     /** 等待重启重连的线程：Activity 销毁时必须中断，避免持有 Activity 到最长 120 秒。 */
     private volatile Thread rebootWaitThread;
     private final AtomicBoolean rebootWaitCancelled = new AtomicBoolean(false);
+    /** 预览手动开关（持久化）：关闭后彻底不拉流。 */
+    private boolean previewEnabled;
+    /** 移动数据下是否已确认允许预览，只问一次。 */
+    private boolean previewMobileConfirmed;
+    /** 当前预览流是否在跑，用于占位文案与生命周期判断。 */
+    private boolean previewRunning;
 
     private View toggleCard;
     private TextView toggleTitle;
@@ -156,7 +182,10 @@ public class MainActivity extends Activity {
     private int consecutiveFailures;
 
     private static final int REQUEST_SCAN = 1001;
-    private static final int REQUEST_ASSET_FILE = 1002;
+    /** 预览手动开关（P0-1 设置项）。 */
+    private static final String KEY_PREVIEW_ENABLED = "preview_enabled";
+    /** 移动数据下是否已确认开启预览，只问一次。 */
+    private static final String KEY_PREVIEW_MOBILE_OK = "preview_mobile_ok";
     private static final int REQUEST_WIFI = 1003;
 
     private final Runnable pollTask = new Runnable() {
@@ -211,11 +240,6 @@ public class MainActivity extends Activity {
             }
         });
         modelValue = (TextView) findViewById(R.id.modelValue);
-        perfValue = (TextView) findViewById(R.id.perfValue);
-        licenseValue = (TextView) findViewById(R.id.licenseValue);
-        errorValue = (TextView) findViewById(R.id.errorValue);
-        logView = (TextView) findViewById(R.id.logView);
-        logPanel.attach(logView);
         localHint = (TextView) findViewById(R.id.localHint);
         switchModelButton = (TextView) findViewById(R.id.switchModelButton);
         hotkeyDisabledOverlay = findViewById(R.id.hotkeyDisabledOverlay);
@@ -236,8 +260,6 @@ public class MainActivity extends Activity {
         quickNameB = (TextView) findViewById(R.id.quickNameB);
         quickConfigButton = (TextView) findViewById(R.id.quickConfigButton);
         toggleCard = findViewById(R.id.toggleCard);
-        restartButton = findViewById(R.id.restartButton);
-        powerButton = findViewById(R.id.powerButton);
         themeButton = findViewById(R.id.themeButton);
         themeButtonIcon = (ImageView) findViewById(R.id.themeButtonIcon);
         refreshThemeButton();
@@ -249,18 +271,62 @@ public class MainActivity extends Activity {
                 recreate();
             }
         });
+        restartButton = findViewById(R.id.restartButton);
+        powerButton = findViewById(R.id.powerButton);
+        restartButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmPowerAction(true);
+            }
+        });
+        powerButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmPowerAction(false);
+            }
+        });
+        deviceEntryButton = findViewById(R.id.deviceEntryButton);
+        deviceEntryButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideKeyboard();
+                startActivity(new Intent(MainActivity.this, DeviceActivity.class));
+            }
+        });
+        connectionStrip = findViewById(R.id.connectionStrip);
+        connectionDot = findViewById(R.id.connectionDot);
+        connectionLabel = (TextView) findViewById(R.id.connectionLabel);
+        connectionDetail = (TextView) findViewById(R.id.connectionDetail);
+        configPanel = findViewById(R.id.configPanel);
+        connectionStrip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // 方案一：点击展开 / 收起连接配置。用户意图优先，状态轮询不得覆盖
+                boolean show = configPanel.getVisibility() != View.VISIBLE;
+                configUserChoice = show;
+                setConfigPanelVisible(show);
+            }
+        });
+        previewContainer = findViewById(R.id.previewContainer);
+        previewBody = findViewById(R.id.previewBody);
+        previewView = (ImageView) findViewById(R.id.previewView);
+        previewPlaceholder = (TextView) findViewById(R.id.previewPlaceholder);
+        previewStatusText = (TextView) findViewById(R.id.previewStatusText);
+        previewSwitch = (Switch) findViewById(R.id.previewSwitch);
+        metricFpsValue = (TextView) findViewById(R.id.metricFpsValue);
+        metricLatencyValue = (TextView) findViewById(R.id.metricLatencyValue);
+        metricTempValue = (TextView) findViewById(R.id.metricTempValue);
+        if (savedInstanceState != null && savedInstanceState.getBoolean("configUserChoiceSet", false)) {
+            configUserChoice = savedInstanceState.getBoolean("configUserChoice");
+            setConfigPanelVisible(configUserChoice);
+        }
+        initPreview();
         toggleTitle = (TextView) findViewById(R.id.toggleTitle);
         toggleSubtitle = (TextView) findViewById(R.id.toggleSubtitle);
         toggleIcon = (ImageView) findViewById(R.id.toggleIcon);
 
 
 
-        if (savedInstanceState != null) {
-            String path = savedInstanceState.getString("pendingExportPath");
-            if (path != null) {
-                showExportDoneDialog(path);
-            }
-        }
         addressInput.setText(savedBase);
         addressInput.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
@@ -349,47 +415,11 @@ public class MainActivity extends Activity {
             }
         });
 
-        findViewById(R.id.exportAssetsButton).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startExportAssets();
-            }
-        });
-        findViewById(R.id.importAssetsButton).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pickAssetBundle();
-            }
-        });
-
-
-        findViewById(R.id.webConsoleEntry).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hideKeyboard();
-                startActivity(new Intent(MainActivity.this, WebConsoleActivity.class));
-            }
-        });
-
         findViewById(R.id.scanEntryButton).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 hideKeyboard();
                 startActivityForResult(new Intent(MainActivity.this, ScanActivity.class), REQUEST_SCAN);
-            }
-        });
-
-        restartButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                confirmPowerAction(true);
-            }
-        });
-
-        powerButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                confirmPowerAction(false);
             }
         });
 
@@ -414,509 +444,34 @@ public class MainActivity extends Activity {
         polling = true;
         main.removeCallbacks(pollTask);
         main.post(pollTask);
+        // 前台才拉流（清单红线：后台必须断流）
+        refreshPreview();
     }
 
     @Override
     protected void onPause() {
         polling = false;
         main.removeCallbacks(pollTask);
+        // 后台立即断流，省电省流量；回前台由 refreshPreview 恢复
+        stopPreview();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        dismissSimDialog();
-        unregisterNetworkCallback();
+        stopPreview();
         rebootWaitCancelled.set(true);
         Thread waiter = rebootWaitThread;
+        rebootWaitThread = null;
         if (waiter != null) {
             waiter.interrupt();
         }
+        unregisterNetworkCallback();
         MdnsResolver.release();
         pool.shutdownNow();
         netPool.shutdownNow();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
-    }
-
-    // ------------------------------------------------------------ 重启 / 关机（真实设备）
-
-
-    // ------------------------------------------------------------ V1 资产包
-
-    /** 资产包操作与电源动作互斥，避免同时打设备。 */
-    private boolean assetBusy;
-    /** 导出完成弹窗：必须点确认才关，旋转屏幕后也要恢复。 */
-    private Dialog exportDoneDialog;
-    private String pendingExportPath;
-
-    /** 二次确认：只在用户明确点「确认」后才进入原有导出流程。 */
-    private void startExportAssets() {
-        showAssetConfirm(true, new Runnable() {
-            @Override
-            public void run() {
-                performExportAssets();
-            }
-        });
-    }
-
-    /** 二次确认：取消或关闭弹窗都不打开文件选择器。 */
-    private void pickAssetBundle() {
-        showAssetConfirm(false, new Runnable() {
-            @Override
-            public void run() {
-                performPickAssetBundle();
-            }
-        });
-    }
-
-    /**
-     * 资产操作二次确认弹窗。
-     * 关闭（返回键 / 遮罩 / 取消）一律不执行 onConfirm；只有确认按钮才是唯一入口。
-     */
-    private void showAssetConfirm(final boolean export, final Runnable onConfirm) {
-        if (isFinishing()) {
-            return;
-        }
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        View content = getLayoutInflater().inflate(R.layout.dialog_asset_confirm, null);
-        dialog.setContentView(content);
-
-        ((TextView) content.findViewById(R.id.assetConfirmTitle)).setText(
-                export ? R.string.dialog_asset_confirm_export_title
-                        : R.string.dialog_asset_confirm_import_title);
-        ((TextView) content.findViewById(R.id.assetConfirmScope)).setText(
-                export ? R.string.dialog_asset_scope_export : R.string.dialog_asset_scope_import);
-        ((TextView) content.findViewById(R.id.assetConfirmRisk)).setText(
-                export ? R.string.dialog_asset_risk_export : R.string.dialog_asset_risk_import);
-
-        content.findViewById(R.id.assetConfirmCancel).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-            }
-        });
-        content.findViewById(R.id.assetConfirmOk).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                onConfirm.run();
-            }
-        });
-        // 允许返回键/遮罩关闭，但不会产生任何资产操作
-        dialog.setCancelable(true);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-    }
-
-    private void performExportAssets() {
-        if (assetBusy || actionBusy || powerActionBusy || adapting) {
-            toast("有操作正在进行，请稍候");
-            return;
-        }
-        assetBusy = true;
-        setSimButtonsEnabled(false);
-        showProgressDialog(getString(R.string.status_exporting_assets), "正在从设备读取资产包…");
-        log("开始导出资产包");
-        final ApiClient activeClient = client;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                AssetBackup.export(MainActivity.this, activeClient, new AssetBackup.Callback() {
-                    @Override
-                    public void onStage(final String text, final int percent) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                updateProgressDialog(getString(R.string.status_exporting_assets), text);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onProgress(final long done, final long total) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                String size = total > 0
-                                        ? (done * 100 / total) + "% · " + (done / 1024 / 1024) + " MB"
-                                        : (done / 1024) + " KB";
-                                updateProgressDialog(getString(R.string.status_exporting_assets), size);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onSuccess(final String message) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                finishAssetAction();
-                                log("已导出到 " + message);
-                                showExportDoneDialog(message);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onError(final String message) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                finishAssetAction();
-                                toast(message);
-                                log("导出失败：" + message);
-                            }
-                        });
-                    }
-                });
-            }
-        }, "asset-export").start();
-    }
-
-    private void performPickAssetBundle() {
-        if (assetBusy || actionBusy || powerActionBusy || adapting) {
-            toast("有操作正在进行，请稍候");
-            return;
-        }
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        try {
-            startActivityForResult(intent, REQUEST_ASSET_FILE);
-        } catch (RuntimeException e) {
-            toast("没有可用的文件选择器");
-        }
-    }
-
-    private void startImportAssets(final Uri uri) {
-        assetBusy = true;
-        setSimButtonsEnabled(false);
-        showProgressDialog(getString(R.string.status_importing_assets), "正在上传资产包…");
-        log("开始导入资产包");
-        final ApiClient activeClient = client;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                AssetBackup.importBundle(MainActivity.this, activeClient, uri, new AssetBackup.Callback() {
-                    @Override
-                    public void onStage(final String text, final int percent) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                updateProgressDialog(getString(R.string.status_importing_assets), text);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onProgress(long done, long total) {
-                        // 阶段文案里已经带百分比，这里不重复刷新
-                    }
-
-                    @Override
-                    public void onSuccess(final String message) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                finishAssetAction();
-                                toast("导入完成");
-                                log(message);
-                                fetchState();
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onError(final String message) {
-                        main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                finishAssetAction();
-                                toast(message);
-                                log("导入失败：" + message);
-                            }
-                        });
-                    }
-                });
-            }
-        }, "asset-import").start();
-    }
-
-
-    /** 导出完成后的强制确认弹窗：不自动消失、点遮罩和返回键都关不掉。 */
-    private void showExportDoneDialog(final String path) {
-        if (isFinishing() || path == null) {
-            return;
-        }
-        pendingExportPath = path;
-        if (exportDoneDialog != null && exportDoneDialog.isShowing()) {
-            return;
-        }
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        View content = getLayoutInflater().inflate(R.layout.dialog_export_done, null);
-        dialog.setContentView(content);
-        ((TextView) content.findViewById(R.id.exportPathText)).setText(path);
-        content.findViewById(R.id.exportDoneConfirm).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pendingExportPath = null;
-                exportDoneDialog = null;
-                dialog.dismiss();
-            }
-        });
-        // 同时屏蔽返回键与遮罩点击；没有任何定时 dismiss
-        dialog.setCancelable(false);
-        dialog.setCanceledOnTouchOutside(false);
-        exportDoneDialog = dialog;
-        dialog.show();
-    }
-
-    private void finishAssetAction() {
-        assetBusy = false;
-        dismissSimDialog();
-        setSimButtonsEnabled(true);
-    }
-
-    /** 点按钮先弹确认，确认后才真正下发指令。 */
-    private void confirmPowerAction(final boolean restart) {
-        if (powerActionBusy) {
-            return;
-        }
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        View content = getLayoutInflater().inflate(R.layout.dialog_confirm, null);
-        dialog.setContentView(content);
-
-        TextView title = (TextView) content.findViewById(R.id.confirmTitle);
-        TextView message = (TextView) content.findViewById(R.id.confirmMessage);
-        TextView ok = (TextView) content.findViewById(R.id.confirmOk);
-        title.setText(restart ? "确认重启设备？" : "确认关闭设备？");
-        message.setText(restart
-                ? "设备会立即重启，期间连接中断，恢复后自动重连。"
-                : "设备会立即断电关机，恢复供电后才能再次连接。");
-        ok.setText(restart ? "确认重启" : "确认关机");
-
-        content.findViewById(R.id.confirmCancel).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-            }
-        });
-        ok.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                runPowerAction(restart);
-            }
-        });
-
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.dimAmount = 0.62f;
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setAttributes(params);
-            window.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.86f),
-                    WindowManager.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    /** 下发真实的 reboot / poweroff 指令；重启后等待设备重新上线。 */
-    private void runPowerAction(final boolean restart) {
-        powerActionBusy = true;
-        powerTransition = true;
-        setSimButtonsEnabled(false);
-        log((restart ? "重启设备" : "关闭设备") + "指令发送中");
-
-        showProgressDialog(restart ? "正在重启…" : "正在关机…", "指令发送中，请稍候");
-        statusText.setText(restart ? "正在重启设备…" : "正在关闭设备…");
-        statusDetail.setText(client.baseUrl());
-
-        netPool.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (restart) {
-                        client.reboot();
-                    } else {
-                        client.poweroff();
-                    }
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            log((restart ? "重启" : "关机") + "指令已下发");
-                            toast((restart ? "重启" : "关机") + "指令已发送");
-                            if (restart) {
-                                updateProgressDialog("等待设备重新连接…", "通常需要 20–60 秒");
-                                waitDeviceBack();
-                            } else {
-                                finishPowerAction(false);
-                                generation++; // 作废关机前已在途的响应，否则旧状态会覆盖"设备已关机"
-                                statusText.setText("设备已关机");
-                                statusDetail.setText("恢复供电后可点「自动适配地址」重新连接");
-                                log("设备已关机，等待手动恢复供电");
-                            }
-                        }
-                    });
-                } catch (final ApiClient.ApiException e) {
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            log((restart ? "重启失败" : "关机失败") + " [" + e.status() + "] " + e.getMessage());
-                            toast((restart ? "重启失败：" : "关机失败：") + e.getMessage());
-                            if (restart) {
-                                // 重启请求失败也要解锁，否则 powerActionBusy/powerTransition
-                                // 会一直为 true：电源按钮永久禁用，轮询失败被永久吞掉。
-                                finishPowerAction(true);
-                                statusText.setText("重启失败");
-                                statusDetail.setText("HTTP " + e.status());
-                                fetchState();
-                            } else {
-                                finishPowerAction(true);
-                                statusText.setText("关机失败");
-                                statusDetail.setText("HTTP " + e.status());
-                                fetchState();
-                            }
-                        }
-                    });
-                }
-            }
-        });
-    }
-
-    /** 轮询等待设备重新上线，最长 120 秒；Activity 销毁时立即中断。 */
-    private void waitDeviceBack() {
-        rebootWaitCancelled.set(false);
-        Thread waiter = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                long deadline = System.currentTimeMillis() + 120000L;
-                boolean back = false;
-                while (System.currentTimeMillis() < deadline && !rebootWaitCancelled.get()) {
-                    try {
-                        Thread.sleep(2500L);
-                    } catch (InterruptedException e) {
-                        rebootWaitThread = null;
-                        return;
-                    }
-                    try {
-                        client.state();
-                        back = true;
-                        break;
-                    } catch (ApiClient.ApiException ignored) {
-                        // 设备还在重启
-                    }
-                }
-                if (rebootWaitCancelled.get()) {
-                    rebootWaitThread = null;
-                    return;
-                }
-                final boolean online = back;
-                main.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        rebootWaitThread = null;
-                        if (rebootWaitCancelled.get()) {
-                            return;
-                        }
-                        finishPowerAction(true);
-                        if (online) {
-                            log("设备已重新连接：" + client.baseUrl());
-                            toast("设备已重新连接");
-                            statusText.setText("已连接");
-                            statusDetail.setText(client.baseUrl());
-                            fetchState();
-                        } else {
-                            log("等待设备重连超时（120 秒），请检查设备或点「自动适配地址」");
-                            toast("等待重连超时，请检查设备");
-                            statusText.setText("未连接");
-                            statusDetail.setText("重启后未在 120 秒内恢复，可点「自动适配地址」");
-                        }
-                    }
-                });
-            }
-        }, "wait-reboot");
-        rebootWaitThread = waiter;
-        waiter.start();
-    }
-
-    private void finishPowerAction(final boolean clearTransition) {
-        dismissSimDialog();
-        powerActionBusy = false;
-        if (clearTransition) {
-            powerTransition = false;
-        }
-        setSimButtonsEnabled(true);
-    }
-
-    private void showProgressDialog(String titleText, String detailText) {
-        dismissSimDialog();
-        View content = getLayoutInflater().inflate(R.layout.dialog_simulate, null);
-        ((TextView) content.findViewById(R.id.simTitle)).setText(titleText);
-        ((TextView) content.findViewById(R.id.simDetail)).setText(detailText);
-        simDialog = new Dialog(this);
-        simDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        simDialog.setContentView(content);
-        simDialog.setCancelable(false);
-        simDialog.setCanceledOnTouchOutside(false);
-        simDialog.show();
-        Window window = simDialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.dimAmount = 0.6f;
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setAttributes(params);
-            window.setLayout(dp(236), WindowManager.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    private void updateProgressDialog(String titleText, String detailText) {
-        if (simDialog == null) {
-            return;
-        }
-        View view = simDialog.getWindow() == null ? null : simDialog.getWindow().getDecorView();
-        if (view == null) {
-            return;
-        }
-        TextView title = (TextView) view.findViewById(R.id.simTitle);
-        TextView detail = (TextView) view.findViewById(R.id.simDetail);
-        if (title != null) {
-            title.setText(titleText);
-        }
-        if (detail != null) {
-            detail.setText(detailText);
-        }
-    }
-
-    private void dismissSimDialog() {
-        if (simDialog == null) {
-            return;
-        }
-        try {
-            if (simDialog.isShowing()) {
-                simDialog.dismiss();
-            }
-        } catch (Exception ignored) {
-            // 窗口已销毁
-        }
-        simDialog = null;
-    }
-
-    private void setSimButtonsEnabled(boolean enabled) {
-        if (restartButton != null) {
-            restartButton.setEnabled(enabled);
-            restartButton.setAlpha(enabled ? 1f : 0.45f);
-        }
-        if (powerButton != null) {
-            powerButton.setEnabled(enabled);
-            powerButton.setAlpha(enabled ? 1f : 0.45f);
-        }
     }
 
     // ------------------------------------------------------------ 一键切换模型
@@ -1559,7 +1114,7 @@ public class MainActivity extends Activity {
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        if (actionBusy || adapting || powerActionBusy || powerTransition) {
+                        if (actionBusy || adapting || PowerGuard.blocked()) {
                             // 重启/关机过渡期不做后台扫描，避免设备掉线时反复盲扫 254 台。
                             return;
                         }
@@ -1753,13 +1308,13 @@ public class MainActivity extends Activity {
      * 5) 原配置是主机名且仍指向同一台设备时保留主机名形式，避免界面被改成 IP。
      */
     private void autoAdapt(final boolean interactive) {
-        if (adapting || actionBusy || powerActionBusy) {
+        if (adapting || actionBusy || PowerGuard.ACTION_BUSY.get()) {
             if (interactive) {
                 toast(adapting ? "正在自动适配，请稍候" : "设备操作进行中，请稍候再试");
             }
             return;
         }
-        if (!interactive && powerTransition) {
+        if (!interactive && PowerGuard.TRANSITION.get()) {
             // 自动触发的适配必须避开关机后的过渡期；手动点「自动适配」仍允许重新接入。
             return;
         }
@@ -1984,7 +1539,7 @@ public class MainActivity extends Activity {
             public void run() {
                 adapting = false;
                 // 成功回读到设备后，关机/重启过渡期结束，恢复失败态渲染。
-                powerTransition = false;
+                PowerGuard.TRANSITION.set(false);
                 consecutiveFailures = 0;
                 addressInput.setText(base);
                 finishAdaptProgress(interactive, message);
@@ -2028,7 +1583,7 @@ public class MainActivity extends Activity {
             public void run() {
                 adapting = false;
                 // 成功回读到设备后，关机/重启过渡期结束，恢复失败态渲染。
-                powerTransition = false;
+                PowerGuard.TRANSITION.set(false);
                 consecutiveFailures = 0;
                 generation++;
                 addressInput.setText(base);
@@ -2046,24 +1601,16 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
-        outState.putString("pendingExportPath", pendingExportPath);
         super.onSaveInstanceState(outState);
+        // 主题切换走 recreate()：面板展开意图要跟着走，否则重建后又被自动收起
+        if (configUserChoice != null) {
+            outState.putBoolean("configUserChoiceSet", true);
+            outState.putBoolean("configUserChoice", configUserChoice);
+        }
     }
 
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_ASSET_FILE) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                startImportAssets(data.getData());
-            }
-            return;
-        }
-        if (requestCode == REQUEST_ASSET_FILE) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                startImportAssets(data.getData());
-            }
-            return;
-        }
         if (requestCode == REQUEST_WIFI && resultCode == RESULT_OK && data != null) {
             String base = data.getStringExtra(WifiActivity.RESULT_BASE_URL);
             if (base != null && !base.isEmpty()) {
@@ -2091,7 +1638,7 @@ public class MainActivity extends Activity {
             client = new ApiClient(normalized);
             consecutiveFailures = 0;
             lastAutoAdaptAt = 0L;
-            powerTransition = false;
+            PowerGuard.TRANSITION.set(false);
             generation++;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_BASE, normalized).apply();
         }
@@ -2152,10 +1699,11 @@ public class MainActivity extends Activity {
                             String title = isStart ? "启动失败" : "停止失败";
                             toast(title + "：" + e.getMessage());
                             log(title + " [" + e.status() + "] " + e.getMessage());
-                            errorValue.setText(e.getMessage());
                             statusText.setText(title);
                             statusDetail.setText("HTTP " + e.status());
                             setDot(ThemeKit.color(MainActivity.this, R.attr.yu_danger));
+                            renderConnection(false, title);
+                            updatePreviewForState(false);
                         }
                     });
                 }
@@ -2186,7 +1734,7 @@ public class MainActivity extends Activity {
                                 return; // 地址已切换，丢弃旧响应
                             }
                             consecutiveFailures = 0;
-                            powerTransition = false; // 设备回来了，解除过渡期
+                            PowerGuard.TRANSITION.set(false); // 设备回来了，解除过渡期
                             rememberGoodBase(activeClient.baseUrl());
                             renderStatus(stateData);
                         }
@@ -2200,11 +1748,11 @@ public class MainActivity extends Activity {
                                 return;
                             }
                             consecutiveFailures++;
-                            if (powerTransition) {
+                            if (PowerGuard.TRANSITION.get()) {
                                 return;
                             }
                             boolean cooling = System.currentTimeMillis() - lastAutoAdaptAt < 20000L;
-                            if (consecutiveFailures >= 3 && !adapting && !cooling && !powerTransition
+                            if (consecutiveFailures >= 3 && !adapting && !cooling && !PowerGuard.TRANSITION.get()
                                     && System.currentTimeMillis() >= adaptSuppressedUntil) {
                                 log("连续 3 次读取失败，尝试自动适配后台地址");
                                 autoAdapt(false);
@@ -2213,9 +1761,11 @@ public class MainActivity extends Activity {
                             statusDetail.setText(e.getMessage());
                             setDot(ThemeKit.color(MainActivity.this, R.attr.yu_dot_idle));
                             modelValue.setText("--");
-                            perfValue.setText("--");
-                            licenseValue.setText("--");
-                            errorValue.setText(e.getMessage());
+                            metricFpsValue.setText("--");
+                            metricLatencyValue.setText("--");
+                            metricTempValue.setText("--");
+                            renderConnection(false, e.getMessage());
+                            updatePreviewForState(false);
                         }
                     });
                 }
@@ -2307,28 +1857,40 @@ public class MainActivity extends Activity {
         }
         modelValue.setText(modelName);
 
-        String perf = "推理线程空闲";
-        if (running && detection != null) {
-            perf = String.format(Locale.CHINA, "推理 %.0f 帧/秒 · %.1f ms",
-                    detection.optDouble("inference_fps", 0), detection.optDouble("inference_ms", 0));
-            if (capture != null) {
-                perf += String.format(Locale.CHINA, " · 采集 %.0f 帧/秒",
-                        capture.optDouble("capture_fps", 0));
-            }
-            if (latency != null) {
-                perf += String.format(Locale.CHINA, " · 端到端 %.1f ms",
-                        latency.optDouble("preprocess_to_track_ms", 0));
-            }
-        }
-        perfValue.setText(perf);
-
-        boolean valid = license != null && license.optBoolean("valid", false);
-        licenseValue.setText(valid ? "授权有效" : "未激活 / 已失效");
+        // 方案一指标条：帧率 / 延迟 / 温度（运行状态在 statusText）
+        metricFpsValue.setText(running && detection != null
+                ? String.format(Locale.CHINA, "%.0f", detection.optDouble("inference_fps", 0))
+                : "--");
+        metricLatencyValue.setText(running && latency != null
+                ? String.format(Locale.CHINA, "%.0f ms", latency.optDouble("preprocess_to_track_ms", 0))
+                : "--");
+        metricTempValue.setText(formatTemperature(runtime));
 
         String lastError = runtime.optString("last_error", "");
-        errorValue.setText(TextUtils.isEmpty(lastError) ? "无" : lastError);
+        renderConnection(true, TextUtils.isEmpty(lastError) ? "运行正常" : lastError);
+        updatePreviewForState(running);
 
         renderToggle(state, running);
+        maybePromptActivation(license);
+    }
+
+    /**
+     * P1-5 授权激活：与网页控制台同一触发条件（license.valid == false 即授权门）。
+     * 页面本身不在任何常规界面给入口，只在此同步拉起；
+     * 重复触发与取消后的抑制由 ActivationGate 统一管理，避免连环弹窗。
+     */
+    private void maybePromptActivation(JSONObject license) {
+        if (license == null) {
+            return;
+        }
+        boolean valid = license.optBoolean("valid", false);
+        ActivationGate.onLicenseValid(valid);
+        if (valid || !ActivationGate.mayPrompt()) {
+            return;
+        }
+        Intent intent = new Intent(this, LicenseActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(intent);
     }
 
     private void renderStatus(JSONObject payload) {
@@ -2405,6 +1967,498 @@ public class MainActivity extends Activity {
         String label = getString(light ? R.string.action_switch_dark : R.string.action_switch_light);
         themeButtonIcon.setContentDescription(label);
         themeButton.setContentDescription(label);
+    }
+
+
+    // ------------------------------------------------------------ 低帧预览（P0-1）
+
+    /**
+     * 预览开关语义（P0-P1 清单 §2 + 手动开关需求）：
+     *   开关关 → 一律不拉流，显示「预览已关闭」；
+     *   开关开 + 前台 + 运行中 +（WiFi 或已确认移动数据）→ 拉流；
+     *   停止推理 → 显示「预览未输出」，不空转解码；
+     *   移动数据只问一次，答案持久化。
+     */
+    private void initPreview() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        previewEnabled = prefs.getBoolean(KEY_PREVIEW_ENABLED, true);
+        previewMobileConfirmed = prefs.getBoolean(KEY_PREVIEW_MOBILE_OK, false);
+        previewSwitch.setChecked(previewEnabled);
+        previewSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
+                previewEnabled = isChecked;
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_PREVIEW_ENABLED, isChecked).apply();
+                log(isChecked ? "预览已开启" : "预览已关闭");
+                refreshPreview();
+            }
+        });
+        previewContainer.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (lastFrame != null) {
+                    showFullscreenPreview();
+                }
+            }
+        });
+        mjpeg = new MjpegView(previewView, client, new MjpegView.Callback() {
+            @Override
+            public void onFrame(Bitmap bitmap) {
+                previewRunning = true;
+                previewPlaceholder.setVisibility(View.GONE);
+                previewStatusText.setText("直播中");
+                lastFrame = bitmap;
+                // 全屏与普通预览同源同帧：全屏打开时同步刷新，避免画面静止
+                if (fullscreenDialog != null && fullscreenDialog.isShowing() && fullscreenView != null) {
+                    fullscreenView.setImageBitmap(bitmap);
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                previewStatusText.setText(message);
+                if (lastFrame == null) {
+                    previewPlaceholder.setVisibility(View.VISIBLE);
+                    previewPlaceholder.setText(getString(R.string.preview_connecting));
+                }
+            }
+        });
+        refreshPreview();
+    }
+
+    /** 连接条 / 配置面板的展开收起（未连接时自动展开）。 */
+    private void setConfigPanelVisible(boolean show) {
+        configPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+        TextView chevron = (TextView) findViewById(R.id.connectionChevron);
+        if (chevron != null) {
+            chevron.setText(show ? "\u2304" : getString(R.string.glyph_chevron_right));
+        }
+    }
+
+    private void renderConnection(boolean connected, String detail) {
+        setConnectionDot(connected
+                ? ThemeKit.color(this, R.attr.yu_ok)
+                : ThemeKit.color(this, R.attr.yu_danger));
+        connectionLabel.setText(connected ? client.baseUrl() : getString(R.string.status_disconnected));
+        connectionDetail.setText(detail == null ? "" : detail);
+
+        // 刚断开是新一轮故障：重新做空状态引导（自动展开）
+        boolean justDisconnected = lastConnected != null && lastConnected && !connected;
+        lastConnected = connected;
+        if (justDisconnected) {
+            configUserChoice = null;
+        }
+        // 用户手动定过就听用户的；没定过才按连接状态自动展开 / 收起
+        setConfigPanelVisible(configUserChoice != null ? configUserChoice : !connected);
+    }
+
+    private void setConnectionDot(int color) {
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(color);
+        connectionDot.setBackground(dot);
+    }
+
+    /** 温度：优先 Hailo 传感器，其次风扇传感器。 */
+    private String formatTemperature(JSONObject runtime) {
+        JSONObject hailo = runtime.optJSONObject("hailo_temperature");
+        if (hailo != null && hailo.optBoolean("available", false)) {
+            double ts0 = hailo.optDouble("ts0_celsius", Double.NaN);
+            double ts1 = hailo.optDouble("ts1_celsius", Double.NaN);
+            double max = hailo.optDouble("max_celsius", Double.NaN);
+            double value = !Double.isNaN(max) ? max
+                    : (!Double.isNaN(ts0) ? ts0 : ts1);
+            if (!Double.isNaN(value)) {
+                return String.format(Locale.CHINA, "%.0f\u00b0C", value);
+            }
+        }
+        JSONObject fan = runtime.optJSONObject("fan_control");
+        if (fan != null) {
+            double value = fan.optDouble("temperature_celsius", Double.NaN);
+            if (!Double.isNaN(value)) {
+                return String.format(Locale.CHINA, "%.0f\u00b0C", value);
+            }
+        }
+        return "--";
+    }
+
+    /** 运行状态变化时决定预览行为：非 running 不空转解码。 */
+    private void updatePreviewForState(boolean running) {
+        runtimeActive = running;
+        refreshPreview();
+    }
+
+    /** 预览总开关：综合手动开关 / 运行状态 / 网络类型 / 前后台决定是否拉流。 */
+    private void refreshPreview() {
+        if (mjpeg == null) {
+            return;
+        }
+        if (!previewEnabled) {
+            stopPreview();
+            showPreviewPlaceholder(getString(R.string.preview_off));
+            previewStatusText.setText("已关闭");
+            // 需求：开关关闭时预览窗口同步隐藏（开关行保留，随时可再开）
+            previewBody.setVisibility(View.GONE);
+            return;
+        }
+        previewBody.setVisibility(View.VISIBLE);
+        if (!runtimeActive) {
+            stopPreview();
+            showPreviewPlaceholder(getString(R.string.preview_idle));
+            previewStatusText.setText("");
+            return;
+        }
+        if (!isWifiOrConfirmedMobile()) {
+            stopPreview();
+            showPreviewPlaceholder("移动数据下预览未启用");
+            previewStatusText.setText("等待 WiFi 或确认");
+            return;
+        }
+        startPreview();
+    }
+
+    /** 前台 + WiFi 才默认开；移动数据弹一次确认，答案记住。 */
+    private boolean isWifiOrConfirmedMobile() {
+        ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (manager == null) {
+            return true;
+        }
+        Network network = manager.getActiveNetwork();
+        if (network == null) {
+            return true;
+        }
+        NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+        if (caps == null) {
+            return true;
+        }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+            return true;
+        }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            if (previewMobileConfirmed) {
+                return true;
+            }
+            askMobilePreviewConsent();
+            return false;
+        }
+        return true;
+    }
+
+    private void askMobilePreviewConsent() {
+        if (isFinishing()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("移动数据下开启预览？")
+                .setMessage("预览是持续 MJPEG 流，会消耗流量。仅本次会话记住选择，随时可在开关里关闭。")
+                .setPositiveButton("开启", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        previewMobileConfirmed = true;
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putBoolean(KEY_PREVIEW_MOBILE_OK, true).apply();
+                        refreshPreview();
+                    }
+                })
+                .setNegativeButton("仅 WiFi", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        refreshPreview();
+                    }
+                })
+                .show();
+    }
+
+    /** 占位态：清掉残留帧，避免旧画面干扰文案可读性。 */
+    private void showPreviewPlaceholder(String text) {
+        previewPlaceholder.setVisibility(View.VISIBLE);
+        previewPlaceholder.setText(text);
+        previewView.setImageDrawable(null);
+        lastFrame = null;
+    }
+
+    private void startPreview() {
+        if (mjpeg == null || previewRunning) {
+            return;
+        }
+        previewRunning = true;
+        previewPlaceholder.setVisibility(lastFrame == null ? View.VISIBLE : View.GONE);
+        if (lastFrame == null) {
+            previewPlaceholder.setText(getString(R.string.preview_connecting));
+        }
+        previewStatusText.setText("连接中…");
+        mjpeg.start();
+    }
+
+    private void stopPreview() {
+        previewRunning = false;
+        if (mjpeg != null) {
+            mjpeg.stop();
+        }
+    }
+
+    /** 点击预览区全屏查看最近一帧（清单要求：简单 Dialog 全屏即可）。 */
+    private void showFullscreenPreview() {
+        if (isFinishing() || lastFrame == null || (fullscreenDialog != null && fullscreenDialog.isShowing())) {
+            return;
+        }
+        fullscreenView = new ImageView(this);
+        fullscreenView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        fullscreenView.setImageBitmap(lastFrame);
+        fullscreenView.setBackgroundColor(ThemeKit.color(this, R.attr.yu_bg));
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        dialog.setContentView(fullscreenView);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        fullscreenView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface d) {
+                fullscreenDialog = null;
+                fullscreenView = null;
+            }
+        });
+        fullscreenDialog = dialog;
+        dialog.show();
+    }
+
+    // ------------------------------------------------------------ 重启 / 关机（真实设备，首页顶栏）
+
+    /** 点按钮先弹确认，确认后才真正下发指令（原有交互逻辑）。 */
+    private void confirmPowerAction(final boolean restart) {
+        if (PowerGuard.ACTION_BUSY.get()) {
+            return;
+        }
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_confirm, null);
+        dialog.setContentView(content);
+
+        TextView title = (TextView) content.findViewById(R.id.confirmTitle);
+        TextView message = (TextView) content.findViewById(R.id.confirmMessage);
+        TextView ok = (TextView) content.findViewById(R.id.confirmOk);
+        title.setText(restart ? "确认重启设备？" : "确认关闭设备？");
+        message.setText(restart
+                ? "设备会立即重启，期间连接中断，恢复后自动重连。"
+                : "设备会立即断电关机，恢复供电后才能再次连接。");
+        ok.setText(restart ? "确认重启" : "确认关机");
+
+        content.findViewById(R.id.confirmCancel).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                runPowerAction(restart);
+            }
+        });
+
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.dimAmount = 0.62f;
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setAttributes(params);
+            window.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.86f),
+                    WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    /** 下发真实的 reboot / poweroff 指令；重启后等待设备重新上线。 */
+    private void runPowerAction(final boolean restart) {
+        PowerGuard.ACTION_BUSY.set(true);
+        PowerGuard.TRANSITION.set(true);
+        setPowerButtonsEnabled(false);
+        log((restart ? "重启设备" : "关闭设备") + "指令发送中");
+
+        showProgressDialog(restart ? "正在重启…" : "正在关机…", "指令发送中，请稍候");
+        statusText.setText(restart ? "正在重启设备…" : "正在关闭设备…");
+        statusDetail.setText(client.baseUrl());
+
+        netPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (restart) {
+                        client.reboot();
+                    } else {
+                        client.poweroff();
+                    }
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            log((restart ? "重启" : "关机") + "指令已下发");
+                            toast((restart ? "重启" : "关机") + "指令已发送");
+                            if (restart) {
+                                updateProgressDialog("等待设备重新连接…", "通常需要 20–60 秒");
+                                waitDeviceBack();
+                            } else {
+                                PowerGuard.TRANSITION.set(false);
+                                finishPowerAction();
+                                statusText.setText("设备已关机");
+                                statusDetail.setText("恢复供电后可点「自动适配地址」重新连接");
+                                renderConnection(false, "设备已关机");
+                                log("设备已关机，等待手动恢复供电");
+                            }
+                        }
+                    });
+                } catch (final ApiClient.ApiException e) {
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            log((restart ? "重启失败" : "关机失败") + " [" + e.status() + "] " + e.getMessage());
+                            toast((restart ? "重启失败：" : "关机失败：") + e.getMessage());
+                            finishPowerAction();
+                            statusText.setText(restart ? "重启失败" : "关机失败");
+                            statusDetail.setText("HTTP " + e.status());
+                            fetchState();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    /** 轮询等待设备重新上线，最长 120 秒；Activity 销毁时立即中断。 */
+    private void waitDeviceBack() {
+        rebootWaitCancelled.set(false);
+        Thread waiter = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                long deadline = System.currentTimeMillis() + 120000L;
+                boolean back = false;
+                while (System.currentTimeMillis() < deadline && !rebootWaitCancelled.get()) {
+                    try {
+                        Thread.sleep(2500L);
+                    } catch (InterruptedException e) {
+                        rebootWaitThread = null;
+                        return;
+                    }
+                    try {
+                        client.state();
+                        back = true;
+                        break;
+                    } catch (ApiClient.ApiException ignored) {
+                        // 设备还在重启
+                    }
+                }
+                if (rebootWaitCancelled.get()) {
+                    rebootWaitThread = null;
+                    return;
+                }
+                final boolean online = back;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        rebootWaitThread = null;
+                        if (rebootWaitCancelled.get()) {
+                            return;
+                        }
+                        finishPowerAction();
+                        if (online) {
+                            log("设备已重新连接：" + client.baseUrl());
+                            toast("设备已重新连接");
+                            statusText.setText("已连接");
+                            statusDetail.setText(client.baseUrl());
+                            fetchState();
+                        } else {
+                            log("等待设备重连超时（120 秒），请检查设备或点「自动适配地址」");
+                            toast("等待重连超时，请检查设备");
+                            statusText.setText("未连接");
+                            statusDetail.setText("重启后未在 120 秒内恢复，可点「自动适配地址」");
+                            renderConnection(false, "等待重连超时");
+                        }
+                    }
+                });
+            }
+        }, "wait-reboot");
+        rebootWaitThread = waiter;
+        waiter.start();
+    }
+
+    private void finishPowerAction() {
+        dismissSimDialog();
+        PowerGuard.ACTION_BUSY.set(false);
+        PowerGuard.TRANSITION.set(false);
+        setPowerButtonsEnabled(true);
+    }
+
+    private void showProgressDialog(String titleText, String detailText) {
+        dismissSimDialog();
+        View content = getLayoutInflater().inflate(R.layout.dialog_simulate, null);
+        ((TextView) content.findViewById(R.id.simTitle)).setText(titleText);
+        ((TextView) content.findViewById(R.id.simDetail)).setText(detailText);
+        simDialog = new Dialog(this);
+        simDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        simDialog.setContentView(content);
+        simDialog.setCancelable(false);
+        simDialog.setCanceledOnTouchOutside(false);
+        simDialog.show();
+        Window window = simDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.dimAmount = 0.6f;
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setAttributes(params);
+            window.setLayout(dp(236), WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void updateProgressDialog(String titleText, String detailText) {
+        if (simDialog == null) {
+            return;
+        }
+        View view = simDialog.getWindow() == null ? null : simDialog.getWindow().getDecorView();
+        if (view == null) {
+            return;
+        }
+        TextView title = (TextView) view.findViewById(R.id.simTitle);
+        TextView detail = (TextView) view.findViewById(R.id.simDetail);
+        if (title != null) {
+            title.setText(titleText);
+        }
+        if (detail != null) {
+            detail.setText(detailText);
+        }
+    }
+
+    private void dismissSimDialog() {
+        if (simDialog == null) {
+            return;
+        }
+        try {
+            if (simDialog.isShowing()) {
+                simDialog.dismiss();
+            }
+        } catch (Exception ignored) {
+            // 窗口已销毁
+        }
+        simDialog = null;
+    }
+
+    private void setPowerButtonsEnabled(boolean enabled) {
+        if (restartButton != null) {
+            restartButton.setEnabled(enabled);
+            restartButton.setAlpha(enabled ? 1f : 0.45f);
+        }
+        if (powerButton != null) {
+            powerButton.setEnabled(enabled);
+            powerButton.setAlpha(enabled ? 1f : 0.45f);
+        }
     }
 
     private void setDot(int color) {

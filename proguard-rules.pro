@@ -4,6 +4,8 @@
 -keep class com.yu.remote.WebConsoleActivity { *; }
 -keep class com.yu.remote.WifiActivity { *; }
 -keep class com.yu.remote.LanBlockActivity { *; }
+-keep class com.yu.remote.DeviceActivity { *; }
+-keep class com.yu.remote.LicenseActivity { *; }
 
 # Activity 生命周期与点击回调由系统反射调用
 -keepclassmembers class * extends android.app.Activity {

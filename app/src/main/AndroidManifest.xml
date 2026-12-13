@@ -51,6 +51,29 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".DeviceActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/action_device_admin"
+            android:parentActivityName=".MainActivity" />
+
+        <!-- 授权激活向导：常规界面无入口，由授权门触发同步拉起 -->
+        <activity
+            android:name=".LicenseActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_license"
+            android:launchMode="singleTop" />
+
+        <!-- 授权激活向导：常规界面无入口，由授权门触发同步拉起 -->
+        <activity
+            android:name=".LicenseActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_license"
+            android:launchMode="singleTop" />
+
+        <activity
             android:name=".LanBlockActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"

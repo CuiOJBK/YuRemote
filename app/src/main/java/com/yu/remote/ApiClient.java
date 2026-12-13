@@ -501,6 +501,75 @@ public final class ApiClient {
         }
     }
 
+    // ------------------------------------------------------------ 授权（P1-5）
+
+    /** GET /api/license：回读授权状态（valid / plan / issued_at / message）。 */
+    public JSONObject license() throws ApiException {
+        return request("GET", "/api/license");
+    }
+
+    /** GET /api/models/device-code：设备码，响应形如 {"code":"..."}。 */
+    public String deviceCode() throws ApiException {
+        JSONObject data = request("GET", "/api/models/device-code");
+        String code = data == null ? "" : data.optString("code", "").trim();
+        if (code.isEmpty() && data != null) {
+            // 兜底：直接把整个 data 当字符串返回的情况
+            code = data.optString("device_code", "").trim();
+        }
+        return code;
+    }
+
+    /** POST /api/license/activate：提交激活码（服务端大小写不敏感，这里只去空格）。 */
+    public JSONObject activateLicense(String licenseKey) throws ApiException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("license_key", licenseKey == null ? "" : licenseKey.trim());
+        } catch (JSONException e) {
+            throw new ApiException(0, "无法构造激活请求");
+        }
+        return request("POST", "/api/license/activate",
+                body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), "application/json");
+    }
+
+    /**
+     * 打开低帧预览 MJPEG 流（GET /api/preview.mjpg，state.preview_path）。
+     * 不走 JSON 解析路径：这是长连接，读超时只用于判定「停流」，
+     * 连接、输入流的关闭与 disconnect 由调用方负责（MjpegView）。
+     */
+    public HttpURLConnection openPreviewStream() throws ApiException {
+        HttpURLConnection conn = null;
+        try {
+            String target = endpoint();
+            conn = (HttpURLConnection) new URL(target + "/api/preview.mjpg").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            // MJPEG 持续有数据不会触发；彻底停流 15s 判定失败，交给上层 3s 退避重连
+            conn.setReadTimeout(15000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("Accept", "multipart/x-mixed-replace, image/jpeg, */*");
+            conn.setRequestProperty("User-Agent", userAgent);
+            // 与 JSON 接口同源规则一致：Origin/Referer 必须等于真实连接地址
+            conn.setRequestProperty("Origin", target);
+            conn.setRequestProperty("Referer", target + "/");
+            int code = conn.getResponseCode();
+            if (code / 100 != 2) {
+                throw new ApiException(code, "预览流打开失败：HTTP " + code);
+            }
+            return conn;
+        } catch (ApiException e) {
+            if (conn != null) {
+                conn.disconnect();
+            }
+            throw e;
+        } catch (Exception e) {
+            if (conn != null) {
+                conn.disconnect();
+            }
+            throw new ApiException(0, "预览流打开失败：" + e.getMessage());
+        }
+    }
+
     private static String readAll(InputStream stream) throws IOException {
         if (stream == null) {
             return "";
