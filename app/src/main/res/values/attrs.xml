@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主题色属性：布局与 drawable 一律引用 ?attr/yu_*，不直接引用具体颜色，
+  由 Theme.Yu.Dark / Theme.Yu.Light 注入实际色值，从而实现运行时明暗切换。
+-->
+<resources>
+    <!-- 画布与卡片 -->
+    <attr name="yu_bg" format="color" />
+    <attr name="yu_surface" format="color" />
+    <attr name="yu_stroke" format="color" />
+
+    <!-- 文字 -->
+    <attr name="yu_text_primary" format="color" />
+    <attr name="yu_text_secondary" format="color" />
+    <attr name="yu_text_hint" format="color" />
+
+    <!-- 品牌与语义色 -->
+    <attr name="yu_accent" format="color" />
+    <attr name="yu_accent_strong" format="color" />
+    <attr name="yu_ok" format="color" />
+    <attr name="yu_warn" format="color" />
+    <attr name="yu_danger" format="color" />
+
+    <!-- 主按钮（启动/停止）文字 -->
+    <attr name="yu_start_text" format="color" />
+    <attr name="yu_start_text_sub" format="color" />
+    <attr name="yu_stop_text" format="color" />
+    <attr name="yu_stop_text_sub" format="color" />
+
+    <!-- 控件底 -->
+    <attr name="yu_input_bg" format="color" />
+    <attr name="yu_row_bg" format="color" />
+    <attr name="yu_row_alt" format="color" />
+    <attr name="yu_ghost_bg" format="color" />
+    <attr name="yu_ghost_stroke" format="color" />
+    <attr name="yu_danger_bg" format="color" />
+    <attr name="yu_danger_stroke" format="color" />
+    <attr name="yu_track" format="color" />
+    <attr name="yu_dot_idle" format="color" />
+
+    <!-- 选中态 -->
+    <attr name="yu_accent_12" format="color" />
+    <attr name="yu_accent_25" format="color" />
+
+    <!-- 状态徽标 -->
+    <attr name="yu_badge_ok_bg" format="color" />
+    <attr name="yu_badge_ok_stroke" format="color" />
+    <attr name="yu_badge_warn_bg" format="color" />
+    <attr name="yu_badge_warn_stroke" format="color" />
+    <attr name="yu_badge_fail_bg" format="color" />
+    <attr name="yu_badge_fail_stroke" format="color" />
+
+    <!-- 按钮渐变 -->
+    <attr name="yu_grad_primary_start" format="color" />
+    <attr name="yu_grad_primary_end" format="color" />
+    <attr name="yu_grad_start_1" format="color" />
+    <attr name="yu_grad_start_2" format="color" />
+    <attr name="yu_grad_start_3" format="color" />
+    <attr name="yu_grad_start_stroke" format="color" />
+    <attr name="yu_grad_stop_1" format="color" />
+    <attr name="yu_grad_stop_2" format="color" />
+    <attr name="yu_grad_stop_3" format="color" />
+    <attr name="yu_grad_stop_stroke" format="color" />
+
+    <!-- 蒙层与电源图标底 -->
+    <attr name="yu_overlay_danger" format="color" />
+    <attr name="yu_power_bg" format="color" />
+    <attr name="yu_power_stroke" format="color" />
+    <attr name="yu_power_stop_bg" format="color" />
+    <attr name="yu_power_stop_stroke" format="color" />
+    <attr name="yu_slot_invalid_bg" format="color" />
+</resources>

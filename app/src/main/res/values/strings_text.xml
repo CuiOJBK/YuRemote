@@ -11,6 +11,8 @@
     <string name="title_brand">YUv2 Hub</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
+    <string name="action_switch_light">切换到浅色主题</string>
+    <string name="action_switch_dark">切换到深色主题</string>
     <string name="subtitle_app">启动 / 停止实时推理 · 局域网直连</string>
     <string name="label_backend_address">后台地址</string>
     <string name="action_save">保存</string>

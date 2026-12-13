@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  浅色主题配色。取色对齐网页版 html[data-theme="light"]：
+  冷调灰蓝画布 + 近白卡片 + 1px 深蓝描边 + 深色高饱和强调色（浅底上必须压深才够对比）。
+  品牌色保持 APP 的薄荷绿血统，仅做加深处理，不改成网页版的蓝青。
+-->
+<resources>
+    <!-- 画布与卡片 -->
+    <color name="yu_bg_light">#FFE2E9F2</color>
+    <color name="yu_surface_light">#FFEDF3F9</color>
+    <color name="yu_stroke_light">#FFC9D6E3</color>
+
+    <!-- 文字 -->
+    <color name="yu_text_primary_light">#FF142033</color>
+    <color name="yu_text_secondary_light">#FF47586E</color>
+    <color name="yu_text_hint_light">#FF6E8095</color>
+
+    <!-- 品牌与语义色 -->
+    <color name="yu_accent_light">#FF0E7C66</color>
+    <color name="yu_accent_strong_light">#FF0A5F4E</color>
+    <color name="yu_ok_light">#FF128A4E</color>
+    <color name="yu_warn_light">#FFB86B00</color>
+    <color name="yu_danger_light">#FFD92D48</color>
+
+    <!-- 主按钮文字（薄荷渐变上的深字，两套主题都保持深色） -->
+    <color name="yu_start_text_light">#FF04241C</color>
+    <color name="yu_start_text_sub_light">#FF0A4034</color>
+    <color name="yu_stop_text_light">#FFFFFFFF</color>
+    <color name="yu_stop_text_sub_light">#FFFFE9EC</color>
+
+    <!-- 控件底 -->
+    <color name="yu_input_bg_light">#FFFFFFFF</color>
+    <color name="yu_row_bg_light">#FFE9F1F8</color>
+    <color name="yu_row_alt_light">#FFE3EDF6</color>
+    <color name="yu_ghost_bg_light">#FFE6EEF7</color>
+    <color name="yu_ghost_stroke_light">#FFC3D2E1</color>
+    <color name="yu_danger_bg_light">#FFFDECEF</color>
+    <color name="yu_danger_stroke_light">#FFEFB6BF</color>
+    <color name="yu_track_light">#FFDCE6F0</color>
+    <color name="yu_dot_idle_light">#FF93A3B5</color>
+
+    <!-- 选中态 -->
+    <color name="yu_accent_12_light">#1F0E7C66</color>
+    <color name="yu_accent_25_light">#400E7C66</color>
+
+    <!-- 状态徽标 -->
+    <color name="yu_badge_ok_bg_light">#1A128A4E</color>
+    <color name="yu_badge_ok_stroke_light">#33128A4E</color>
+    <color name="yu_badge_warn_bg_light">#1AB86B00</color>
+    <color name="yu_badge_warn_stroke_light">#33B86B00</color>
+    <color name="yu_badge_fail_bg_light">#1AD92D48</color>
+    <color name="yu_badge_fail_stroke_light">#33D92D48</color>
+
+    <!-- 按钮渐变 -->
+    <color name="yu_grad_primary_start_light">#FF63D9AC</color>
+    <color name="yu_grad_primary_end_light">#FF2FA97E</color>
+    <color name="yu_grad_start_1_light">#FF6FDDB4</color>
+    <color name="yu_grad_start_2_light">#FF4CC79A</color>
+    <color name="yu_grad_start_3_light">#FF3AB98B</color>
+    <color name="yu_grad_start_stroke_light">#FFE6FAF2</color>
+    <color name="yu_grad_stop_1_light">#FFE4687A</color>
+    <color name="yu_grad_stop_2_light">#FFC94A5E</color>
+    <color name="yu_grad_stop_3_light">#FFA93345</color>
+    <color name="yu_grad_stop_stroke_light">#FFF6C9D0</color>
+
+    <!-- 蒙层与电源图标底 -->
+    <color name="yu_overlay_danger_light">#26D92D48</color>
+    <color name="yu_power_bg_light">#12142033</color>
+    <color name="yu_power_stroke_light">#2A142033</color>
+    <color name="yu_power_stop_bg_light">#1FD92D48</color>
+    <color name="yu_power_stop_stroke_light">#55D92D48</color>
+    <color name="yu_slot_invalid_bg_light">#1AD92D48</color>
+</resources>

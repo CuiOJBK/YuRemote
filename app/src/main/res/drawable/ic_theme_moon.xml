@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 月亮：当前为浅色主题时显示，点击切到深色。填充用 tint 上色，图标本身固定白色。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20.4,15.2A8.4,8.4 0 0 1 8.8,3.6A8.5,8.5 0 1 0 20.4,15.2Z" />
+</vector>

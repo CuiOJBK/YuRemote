@@ -71,8 +71,10 @@ public class ScanActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        ThemeKit.apply(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_scan);
+        ThemeKit.applyWindow(this);
 
         localIpValue = (TextView) findViewById(R.id.localIpValue);
         localSubnetValue = (TextView) findViewById(R.id.localSubnetValue);
@@ -426,13 +428,13 @@ public class ScanActivity extends Activity {
 
             status.setText(item.status);
             if ("开放".equals(item.status)) {
-                status.setTextColor(0xFF35D39A);
+                status.setTextColor(ThemeKit.color(ScanActivity.this, R.attr.yu_ok));
                 status.setBackgroundResource(R.drawable.bg_badge_ok);
             } else if ("超时".equals(item.status) || "关闭".equals(item.status)) {
-                status.setTextColor(0xFFE5B45B);
+                status.setTextColor(ThemeKit.color(ScanActivity.this, R.attr.yu_warn));
                 status.setBackgroundResource(R.drawable.bg_badge_warn);
             } else {
-                status.setTextColor(0xFFD9536A);
+                status.setTextColor(ThemeKit.color(ScanActivity.this, R.attr.yu_danger));
                 status.setBackgroundResource(R.drawable.bg_badge_fail);
             }
 

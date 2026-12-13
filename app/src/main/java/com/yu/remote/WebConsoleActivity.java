@@ -69,8 +69,10 @@ public class WebConsoleActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        ThemeKit.apply(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_web_console);
+        ThemeKit.applyWindow(this);
 
         MdnsResolver.acquire(this);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -166,7 +168,7 @@ public class WebConsoleActivity extends Activity {
         }
 
         CookieManager.getInstance().setAcceptCookie(true);
-        webView.setBackgroundColor(0xFF070B0A);
+        webView.setBackgroundColor(ThemeKit.color(this, R.attr.yu_bg));
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -229,6 +231,7 @@ public class WebConsoleActivity extends Activity {
                     hideStatePanel();
                 }
                 applyRouteFix();
+                syncConsoleTheme();
             }
 
             @Override
@@ -275,6 +278,19 @@ public class WebConsoleActivity extends Activity {
             return true;
         }
         return false;
+    }
+
+    /**
+     * 内嵌控制台是设备端页面，明暗由它自己的 data-theme 控制。
+     * APP 切到浅色时把页面同步成浅色，避免浅色外壳里嵌一块深色；
+     * 只改当前文档，不写 localStorage，用户在网页里自己选的主题不会被覆盖。
+     */
+    private void syncConsoleTheme() {
+        if (webView == null || !ThemeKit.isLight(this)) {
+            return;
+        }
+        String js = "(function(){try{document.documentElement.dataset.theme='light';}catch(e){}})();";
+        webView.evaluateJavascript(js, null);
     }
 
     /**
@@ -587,14 +603,14 @@ public class WebConsoleActivity extends Activity {
         String pkg = browserPackage();
         if (pkg.isEmpty()) {
             browserButton.setText("浏览器：系统默认");
-            browserButton.setTextColor(color(R.color.text_secondary));
+            browserButton.setTextColor(color(R.attr.yu_text_secondary));
             openBrowser.setText("用系统浏览器打开");
             return;
         }
         String label = displayNameOf(pkg);
         boolean available = isInstalled(pkg);
         browserButton.setText("浏览器：" + (available ? label : "已失效"));
-        browserButton.setTextColor(color(available ? R.color.accent : R.color.danger));
+        browserButton.setTextColor(color(available ? R.attr.yu_accent : R.attr.yu_danger));
         openBrowser.setText("用「" + (available ? label : "系统浏览器") + "」打开");
     }
 
@@ -681,14 +697,14 @@ public class WebConsoleActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("选择打开方式");
         title.setTextSize(15);
-        title.setTextColor(color(R.color.text_primary));
+        title.setTextColor(color(R.attr.yu_text_primary));
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
         box.addView(title);
 
         TextView hint = new TextView(this);
         hint.setText("选定后作为默认，下次直接用它打开；选「系统默认」恢复原行为。");
         hint.setTextSize(11);
-        hint.setTextColor(color(R.color.text_secondary));
+        hint.setTextColor(color(R.attr.yu_text_secondary));
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hintLp.topMargin = dp(4);
@@ -707,7 +723,7 @@ public class WebConsoleActivity extends Activity {
             TextView empty = new TextView(this);
             empty.setText("设备上没有检测到可用的浏览器");
             empty.setTextSize(12);
-            empty.setTextColor(color(R.color.text_secondary));
+            empty.setTextColor(color(R.attr.yu_text_secondary));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(12);
@@ -746,13 +762,13 @@ public class WebConsoleActivity extends Activity {
         TextView name = new TextView(this);
         name.setText(label);
         name.setTextSize(13);
-        name.setTextColor(color(selected ? R.color.accent : R.color.text_primary));
+        name.setTextColor(color(selected ? R.attr.yu_accent : R.attr.yu_text_primary));
         texts.addView(name);
         if (!subtitle.isEmpty()) {
             TextView sub = new TextView(this);
             sub.setText(subtitle);
             sub.setTextSize(10);
-            sub.setTextColor(color(R.color.text_hint));
+            sub.setTextColor(color(R.attr.yu_text_hint));
             texts.addView(sub);
         }
         row.addView(texts, new LinearLayout.LayoutParams(
@@ -762,7 +778,7 @@ public class WebConsoleActivity extends Activity {
             TextView mark = new TextView(this);
             mark.setText("● 当前");
             mark.setTextSize(11);
-            mark.setTextColor(color(R.color.accent));
+            mark.setTextColor(color(R.attr.yu_accent));
             row.addView(mark);
         }
 
@@ -781,8 +797,8 @@ public class WebConsoleActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private int color(int res) {
-        return getResources().getColor(res);
+    private int color(int attr) {
+        return ThemeKit.color(this, attr);
     }
 
     // ------------------------------------------------------------ 工具

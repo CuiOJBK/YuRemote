@@ -23,6 +23,15 @@
 - **提示与日志**：Toast + 状态条 + 底部时间戳日志（含 HTTP 状态码）
 - **异常处理**：连接超时 4 s / 读超时 8 s；区分「无法连接」「地址解析失败」「超时」「业务错误 `ok:false`」「非 JSON 响应」；请求期间按钮置灰防连点
 
+### 明暗主题
+
+- **切换入口**：标题栏右侧的太阳 / 月亮按钮，点一下在深色与浅色之间切换，偏好存在 `yu_remote` 的 `ui_theme` 里，杀进程重开仍然保留；默认深色，与网页版控制台一致
+- **实现方式**：布局和 drawable 不直接引用具体颜色，统一写 `?attr/yu_*`；实际色值由 `Theme.Yu.Dark` / `Theme.Yu.Light` 注入（`values/attrs.xml`、`values/themes.xml`），两套色值分别在 `values/colors.xml`、`values/colors_light.xml`
+- **新增控件时**：颜色只能用 `?attr/yu_*`；Java 里取色用 `ThemeKit.color(this, R.attr.yu_xxx)`，不要写 `R.color.*` 或 `0xFFxxxxxx`，否则浅色主题下会留深色残块
+- **系统栏**：`ThemeKit.applyWindow()` 负责状态栏 / 导航栏底色与图标明暗；API 23 以下没有深色状态栏图标，浅色主题自动改用深色条兜底
+- **内嵌控制台**：APP 为浅色时，网页控制中心会同步切到它自己的浅色主题（只改当前文档，不写 localStorage，不覆盖用户在该设备上的选择）
+- **改完自查**：`python scripts/theme_check.py` 校验所有 `?attr/yu_*` 都已声明、两套主题都覆盖、且没有残留硬编码色值
+
 ### 仅使用局域网 IPv4
 
 应用只在局域网使用 IPv4：启动时全局设置 `java.net.preferIPv4Stack=true`，主机名解析结果只接受 `Inet4Address`，IPv6 字面量直接提示不支持。这样路由器给设备名发布 AAAA（`fe80::` 等）时，不会把 IPv6 拼进 URL 导致 `MalformedURLException`。详见 `docs/ipv6-fix.md`。

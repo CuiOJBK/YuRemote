@@ -38,7 +38,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:text="@string/phone_hotspot_dialog_title"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/yu_text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -49,7 +49,7 @@
             android:layout_marginTop="14dp"
             android:lineSpacingExtra="3dp"
             android:text="@string/phone_hotspot_dialog_msg"
-            android:textColor="@color/danger"
+            android:textColor="?attr/yu_danger"
             android:textSize="12sp" />
 
         <LinearLayout
@@ -71,7 +71,7 @@
                 android:layout_weight="1"
                 android:fontFamily="monospace"
                 android:text="@string/phone_hotspot_name_text"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/yu_text_primary"
                 android:textIsSelectable="true"
                 android:textSize="12sp" />
 
@@ -84,7 +84,7 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/phone_hotspot_copy_name"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -107,7 +107,7 @@
                 android:layout_weight="1"
                 android:fontFamily="monospace"
                 android:text="@string/phone_hotspot_password_text"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/yu_text_primary"
                 android:textIsSelectable="true"
                 android:textSize="12sp" />
 
@@ -120,7 +120,7 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/phone_hotspot_copy_password"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -137,7 +137,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/action_cancel"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -149,7 +149,7 @@
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
             android:text="@string/phone_hotspot_open_settings"
-            android:textColor="@color/accent"
+            android:textColor="?attr/yu_accent"
             android:textSize="14sp" />
     </LinearLayout>
     </ScrollView>

@@ -2,7 +2,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#FF1B2A25" />
+            <solid android:color="?attr/yu_row_alt" />
             <corners android:radius="8dp" />
         </shape>
     </item>
@@ -10,7 +10,7 @@
         <shape android:shape="rectangle">
             <solid android:color="#00000000" />
             <corners android:radius="8dp" />
-            <stroke android:width="0.5dp" android:color="#FF1F2C28" />
+            <stroke android:width="0.5dp" android:color="?attr/yu_stroke" />
         </shape>
     </item>
 </selector>

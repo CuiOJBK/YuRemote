@@ -1,16 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色主题配色（默认）。浅色对应值见 values/colors_light.xml。
+  布局与 drawable 不直接引用这里的名字，统一走 ?attr/yu_*，避免明暗切换时漏改。
+-->
 <resources>
-    <color name="bg">#FF070B0A</color>
-    <color name="surface">#FF101715</color>
-    <color name="stroke">#FF1F2C28</color>
-    <color name="text_primary">#FFE8F2ED</color>
-    <color name="text_secondary">#FF7E948C</color>
-    <color name="text_hint">#FF55655F</color>
-    <color name="accent">#FF7FE3B8</color>
-    <color name="ok">#FF35D39A</color>
-    <color name="danger">#FFD9536A</color>
-    <color name="start_text">#FF06231A</color>
-    <color name="start_text_sub">#FF0B3A2B</color>
-    <color name="stop_text">#FFFFFFFF</color>
-    <color name="stop_text_sub">#FFF3D8DC</color>
+    <!-- 画布与卡片 -->
+    <color name="yu_bg_dark">#FF070B0A</color>
+    <color name="yu_surface_dark">#FF101715</color>
+    <color name="yu_stroke_dark">#FF1F2C28</color>
+
+    <!-- 文字 -->
+    <color name="yu_text_primary_dark">#FFE8F2ED</color>
+    <color name="yu_text_secondary_dark">#FF7E948C</color>
+    <color name="yu_text_hint_dark">#FF55655F</color>
+
+    <!-- 品牌与语义色 -->
+    <color name="yu_accent_dark">#FF7FE3B8</color>
+    <color name="yu_accent_strong_dark">#FFA9F0D2</color>
+    <color name="yu_ok_dark">#FF35D39A</color>
+    <color name="yu_warn_dark">#FFE5B45B</color>
+    <color name="yu_danger_dark">#FFD9536A</color>
+
+    <!-- 主按钮文字 -->
+    <color name="yu_start_text_dark">#FF06231A</color>
+    <color name="yu_start_text_sub_dark">#FF0B3A2B</color>
+    <color name="yu_stop_text_dark">#FFFFFFFF</color>
+    <color name="yu_stop_text_sub_dark">#FFF3D8DC</color>
+
+    <!-- 控件底 -->
+    <color name="yu_input_bg_dark">#FF0B1211</color>
+    <color name="yu_row_bg_dark">#FF0D1413</color>
+    <color name="yu_row_alt_dark">#FF1B2A25</color>
+    <color name="yu_ghost_bg_dark">#FF16211E</color>
+    <color name="yu_ghost_stroke_dark">#FF2E4640</color>
+    <color name="yu_danger_bg_dark">#FF2A1519</color>
+    <color name="yu_danger_stroke_dark">#FF6E2A33</color>
+    <color name="yu_track_dark">#FF16211E</color>
+    <color name="yu_dot_idle_dark">#FF6B7B75</color>
+
+    <!-- 选中态 -->
+    <color name="yu_accent_12_dark">#1A7FE3B8</color>
+    <color name="yu_accent_25_dark">#407FE3B8</color>
+
+    <!-- 状态徽标 -->
+    <color name="yu_badge_ok_bg_dark">#2623C08A</color>
+    <color name="yu_badge_ok_stroke_dark">#5535D39A</color>
+    <color name="yu_badge_warn_bg_dark">#26E5B45B</color>
+    <color name="yu_badge_warn_stroke_dark">#55E5B45B</color>
+    <color name="yu_badge_fail_bg_dark">#26D9536A</color>
+    <color name="yu_badge_fail_stroke_dark">#55D9536A</color>
+
+    <!-- 按钮渐变 -->
+    <color name="yu_grad_primary_start_dark">#FF9FE7C9</color>
+    <color name="yu_grad_primary_end_dark">#FF6FCFAA</color>
+    <color name="yu_grad_start_1_dark">#FFB7EBD6</color>
+    <color name="yu_grad_start_2_dark">#FF8FDCC0</color>
+    <color name="yu_grad_start_3_dark">#FF7BD3B3</color>
+    <color name="yu_grad_start_stroke_dark">#FFDDF7EA</color>
+    <color name="yu_grad_stop_1_dark">#FFE4687A</color>
+    <color name="yu_grad_stop_2_dark">#FFC94A5E</color>
+    <color name="yu_grad_stop_3_dark">#FFA93345</color>
+    <color name="yu_grad_stop_stroke_dark">#FFF0A7B2</color>
+
+    <!-- 蒙层与电源图标底 -->
+    <color name="yu_overlay_danger_dark">#33D9536A</color>
+    <color name="yu_power_bg_dark">#33000000</color>
+    <color name="yu_power_stroke_dark">#66062B20</color>
+    <color name="yu_power_stop_bg_dark">#22FFFFFF</color>
+    <color name="yu_power_stop_stroke_dark">#66FFFFFF</color>
+    <color name="yu_slot_invalid_bg_dark">#1AD9536A</color>
 </resources>

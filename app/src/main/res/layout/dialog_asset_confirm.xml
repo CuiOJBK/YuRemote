@@ -18,7 +18,7 @@
             android:id="@+id/assetConfirmTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/yu_text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:lineSpacingExtra="3dp"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/yu_text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -37,7 +37,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:lineSpacingExtra="3dp"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/yu_text_secondary"
             android:textSize="12sp" />
 
         <LinearLayout
@@ -54,7 +54,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/action_cancel"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="14sp" />
 
             <TextView
@@ -66,7 +66,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/action_confirm_done"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>

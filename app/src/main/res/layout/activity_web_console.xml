@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
+    android:background="?attr/yu_bg"
     android:orientation="vertical">
 
     <!-- 顶栏 -->
@@ -22,7 +22,7 @@
             android:layout_height="30dp"
             android:gravity="center"
             android:text="@string/glyph_chevron_left"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/yu_text_primary"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -37,7 +37,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/title_console"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/yu_text_primary"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -49,7 +49,7 @@
                 android:ellipsize="middle"
                 android:maxLines="1"
                 android:text="@string/value_placeholder_dash"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -63,7 +63,7 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="@string/label_browser"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/yu_text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -75,7 +75,7 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="@string/action_refresh"
-            android:textColor="@color/accent"
+            android:textColor="?attr/yu_accent"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -86,7 +86,7 @@
         android:layout_height="2dp"
         android:max="100"
         android:progress="0"
-        android:progressTint="@color/accent"
+        android:progressTint="?attr/yu_accent"
         android:visibility="gone" />
 
     <FrameLayout
@@ -98,14 +98,14 @@
             android:id="@+id/wcWebView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/bg" />
+            android:background="?attr/yu_bg" />
 
         <!-- 加载 / 错误遮罩 -->
         <LinearLayout
             android:id="@+id/wcStatePanel"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/bg"
+            android:background="?attr/yu_bg"
             android:gravity="center"
             android:orientation="vertical"
             android:padding="28dp">
@@ -114,7 +114,7 @@
                 android:id="@+id/wcSpinner"
                 android:layout_width="30dp"
                 android:layout_height="30dp"
-                android:indeterminateTint="@color/accent" />
+                android:indeterminateTint="?attr/yu_accent" />
 
             <TextView
                 android:id="@+id/wcStateText"
@@ -123,7 +123,7 @@
                 android:layout_marginTop="14dp"
                 android:gravity="center"
                 android:text="@string/status_loading_console"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="13sp" />
 
             <TextView
@@ -134,7 +134,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/action_retry"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="14sp"
                 android:visibility="gone" />
 
@@ -146,7 +146,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/action_open_browser"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="13sp"
                 android:visibility="gone" />
         </LinearLayout>

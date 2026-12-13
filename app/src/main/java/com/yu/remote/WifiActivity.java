@@ -45,8 +45,10 @@ public class WifiActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        ThemeKit.apply(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_wifi);
+        ThemeKit.applyWindow(this);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         client = new ApiClient(prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE));
 
@@ -170,7 +172,7 @@ public class WifiActivity extends Activity {
         if (networks == null || networks.length() == 0) {
             TextView empty = new TextView(this);
             empty.setText(R.string.wifi_no_networks);
-            empty.setTextColor(getResources().getColor(R.color.text_secondary));
+            empty.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
             empty.setTextSize(13f);
             networkList.addView(empty);
             return;
@@ -225,7 +227,7 @@ public class WifiActivity extends Activity {
             label.append("  · ").append(getString(R.string.wifi_saved_mark));
         }
         name.setText(label.toString());
-        name.setTextColor(getResources().getColor(R.color.text_primary));
+        name.setTextColor(ThemeKit.color(this, R.attr.yu_text_primary));
         name.setTextSize(13f);
         name.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -233,7 +235,7 @@ public class WifiActivity extends Activity {
 
         TextView signal = new TextView(this);
         signal.setText(net.optInt("signal", 0) + "%");
-        signal.setTextColor(getResources().getColor(R.color.text_secondary));
+        signal.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
         signal.setTextSize(12f);
         signal.setPadding(8, 0, 8, 0);
         row.addView(signal);
@@ -241,7 +243,7 @@ public class WifiActivity extends Activity {
         TextView connect = new TextView(this);
         connect.setId(R.id.wifiConnectRow);
         connect.setText(R.string.wifi_action_connect);
-        connect.setTextColor(getResources().getColor(R.color.accent));
+        connect.setTextColor(ThemeKit.color(this, R.attr.yu_accent));
         connect.setTextSize(13f);
         connect.setPadding(12, 6, 12, 6);
         connect.setBackgroundResource(R.drawable.bg_button_ghost);

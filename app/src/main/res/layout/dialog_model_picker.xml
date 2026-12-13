@@ -20,7 +20,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/action_switch_model"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/yu_text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -30,7 +30,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/action_group_by_game"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/yu_text_secondary"
             android:textSize="11sp" />
 
         <LinearLayout
@@ -45,7 +45,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/quick_preset_title"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/yu_text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -64,7 +64,7 @@
                     android:ellipsize="middle"
                     android:maxLines="1"
                     android:text="@string/quick_preset_a"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/yu_text_secondary"
                     android:textSize="11sp" />
 
                 <TextView
@@ -76,7 +76,7 @@
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/quick_save_a"
-                    android:textColor="@color/accent"
+                    android:textColor="?attr/yu_accent"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -95,7 +95,7 @@
                     android:ellipsize="middle"
                     android:maxLines="1"
                     android:text="@string/quick_preset_b"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/yu_text_secondary"
                     android:textSize="11sp" />
 
                 <TextView
@@ -107,7 +107,7 @@
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/quick_save_b"
-                    android:textColor="@color/accent"
+                    android:textColor="?attr/yu_accent"
                     android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
@@ -136,7 +136,7 @@
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
             android:text="@string/action_cancel"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/yu_text_secondary"
             android:textSize="14sp" />
     </LinearLayout>
 </FrameLayout>

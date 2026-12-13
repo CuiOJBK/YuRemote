@@ -101,6 +101,8 @@ public class MainActivity extends Activity {
     private TextView logView;
     private View restartButton;
     private View powerButton;
+    private View themeButton;
+    private ImageView themeButtonIcon;
     private Dialog simDialog;
     /** 是否正在执行重启/关机（含等待重连），期间忽略重复点击。 */
     private boolean powerActionBusy;
@@ -170,11 +172,14 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 必须在 super.onCreate() 之前定主题，窗口背景和控件样式才按当前明暗解析。
+        ThemeKit.apply(this);
         super.onCreate(savedInstanceState);
         // 本应用只在局域网用 IPv4：全局禁用 IPv6 协议栈，避免系统解析出 IPv6 后拼 URL / 建 socket 报错。
         // 必须在任何网络类初始化之前设置（这里早于所有 Socket / InetAddress 使用）。
         System.setProperty("java.net.preferIPv4Stack", "true");
         setContentView(R.layout.activity_main);
+        ThemeKit.applyWindow(this);
 
         MdnsResolver.acquire(this);
         registerNetworkCallback();
@@ -233,6 +238,17 @@ public class MainActivity extends Activity {
         toggleCard = findViewById(R.id.toggleCard);
         restartButton = findViewById(R.id.restartButton);
         powerButton = findViewById(R.id.powerButton);
+        themeButton = findViewById(R.id.themeButton);
+        themeButtonIcon = (ImageView) findViewById(R.id.themeButtonIcon);
+        refreshThemeButton();
+        themeButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // 主题只影响资源解析，改完偏好重建界面即可，不需要重启进程。
+                ThemeKit.toggle(MainActivity.this);
+                recreate();
+            }
+        });
         toggleTitle = (TextView) findViewById(R.id.toggleTitle);
         toggleSubtitle = (TextView) findViewById(R.id.toggleSubtitle);
         toggleIcon = (ImageView) findViewById(R.id.toggleIcon);
@@ -1019,20 +1035,20 @@ public class MainActivity extends Activity {
             card.setBackgroundResource(R.drawable.bg_quick_slot_unconfigured);
             card.setAlpha(1f);
             label.setText(getString(R.string.quick_preset_a).replace("A", slot));
-            label.setTextColor(getResources().getColor(R.color.text_secondary));
+            label.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
             status.setText("");
             name.setText(R.string.quick_not_set);
-            name.setTextColor(getResources().getColor(R.color.text_secondary));
+            name.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
             return;
         }
         if (!modelAvailable(id)) {
             card.setBackgroundResource(R.drawable.bg_quick_slot_invalid);
             card.setAlpha(1f);
             label.setText(getString(R.string.quick_preset_a).replace("A", slot));
-            label.setTextColor(getResources().getColor(R.color.danger));
+            label.setTextColor(ThemeKit.color(this, R.attr.yu_danger));
             status.setText("");
             name.setText(R.string.quick_removed);
-            name.setTextColor(getResources().getColor(R.color.danger));
+            name.setTextColor(ThemeKit.color(this, R.attr.yu_danger));
             return;
         }
         boolean current = id.equals(currentModelId);
@@ -1042,15 +1058,15 @@ public class MainActivity extends Activity {
         label.setText(getString(R.string.quick_preset_a).replace("A", slot)
                 + (current ? " · " + getString(R.string.quick_current) : ""));
         label.setTextColor(current
-                ? getResources().getColor(R.color.accent)
-                : getResources().getColor(R.color.text_secondary));
+                ? ThemeKit.color(this, R.attr.yu_accent)
+                : ThemeKit.color(this, R.attr.yu_text_secondary));
         status.setText(quickSwitching ? getString(R.string.quick_switching)
                 : (current ? "" : getString(R.string.quick_tap_switch)));
         status.setTextColor(current || quickSwitching
-                ? getResources().getColor(R.color.accent)
-                : getResources().getColor(R.color.text_secondary));
+                ? ThemeKit.color(this, R.attr.yu_accent)
+                : ThemeKit.color(this, R.attr.yu_text_secondary));
         name.setText(shortModelName(modelName(id)));
-        name.setTextColor(getResources().getColor(R.color.text_primary));
+        name.setTextColor(ThemeKit.color(this, R.attr.yu_text_primary));
     }
 
     /** 刷新主页一键切换双卡片。 */
@@ -1176,14 +1192,14 @@ public class MainActivity extends Activity {
             modelValue.setText(label);
             if (modelMetaValue != null) {
                 modelMetaValue.setText(TextUtils.isEmpty(game) ? "" : game);
-                modelMetaValue.setTextColor(getResources().getColor(R.color.text_hint));
+                modelMetaValue.setTextColor(ThemeKit.color(this, R.attr.yu_text_hint));
             }
             modelInfoFailedNotified = false;
         } else {
             // 连接成功但拿不到当前模型：保留旧值，首次失败时提示，不反复 toast/刷屏。
             if (modelMetaValue != null) {
                 modelMetaValue.setText(R.string.model_info_failed);
-                modelMetaValue.setTextColor(getResources().getColor(R.color.danger));
+                modelMetaValue.setTextColor(ThemeKit.color(this, R.attr.yu_danger));
             }
             if (!modelInfoFailedNotified) {
                 modelInfoFailedNotified = true;
@@ -1303,7 +1319,7 @@ public class MainActivity extends Activity {
         for (final String game : gameNames) {
             TextView header = new TextView(this);
             header.setText(game);
-            header.setTextColor(0xFF7E948C);
+            header.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
             header.setTextSize(11);
             header.setPadding(dp(6), firstGroup ? dp(4) : dp(14), dp(6), dp(4));
             groupsContainer.addView(header);
@@ -1325,7 +1341,9 @@ public class MainActivity extends Activity {
                 TextView name = new TextView(this);
                 name.setText(item.name);
                 name.setTextSize(15);
-                name.setTextColor(current ? 0xFF7FE3B8 : 0xFFE8F2ED);
+                name.setTextColor(current
+                        ? ThemeKit.color(this, R.attr.yu_accent)
+                        : ThemeKit.color(this, R.attr.yu_text_primary));
                 name.setMaxLines(1);
                 name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 LinearLayout.LayoutParams nameParams =
@@ -2137,7 +2155,7 @@ public class MainActivity extends Activity {
                             errorValue.setText(e.getMessage());
                             statusText.setText(title);
                             statusDetail.setText("HTTP " + e.status());
-                            setDot(0xFFD9536A);
+                            setDot(ThemeKit.color(MainActivity.this, R.attr.yu_danger));
                         }
                     });
                 }
@@ -2193,7 +2211,7 @@ public class MainActivity extends Activity {
                             }
                             statusText.setText("未连接");
                             statusDetail.setText(e.getMessage());
-                            setDot(0xFF6B7B75);
+                            setDot(ThemeKit.color(MainActivity.this, R.attr.yu_dot_idle));
                             modelValue.setText("--");
                             perfValue.setText("--");
                             licenseValue.setText("--");
@@ -2225,7 +2243,7 @@ public class MainActivity extends Activity {
                 tileW, tileH, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
         android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0x26D9536A);
+        paint.setColor(ThemeKit.color(this, R.attr.yu_overlay_danger));
         paint.setTextSize(dp(24));
         paint.setTypeface(android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
@@ -2280,7 +2298,8 @@ public class MainActivity extends Activity {
             detail = "设备空闲，可启动";
         }
         statusDetail.setText(detail);
-        setDot(running ? 0xFF35D39A : ("error".equals(state) ? 0xFFD9536A : 0xFF6B7B75));
+        setDot(ThemeKit.color(this, running ? R.attr.yu_ok
+                : ("error".equals(state) ? R.attr.yu_danger : R.attr.yu_dot_idle)));
 
         String modelName = detection != null ? detection.optString("model_name", "") : "";
         if (TextUtils.isEmpty(modelName)) {
@@ -2316,7 +2335,7 @@ public class MainActivity extends Activity {
         if (payload == null) {
             statusText.setText("未连接");
             statusDetail.setText("等待状态回读");
-            setDot(0xFF6B7B75);
+            setDot(ThemeKit.color(this, R.attr.yu_dot_idle));
             return;
         }
         lastPayload = payload;
@@ -2324,7 +2343,7 @@ public class MainActivity extends Activity {
         if (runtime == null) {
             statusText.setText("状态异常");
             statusDetail.setText("返回数据缺少 state 字段");
-            setDot(0xFFD9536A);
+            setDot(ThemeKit.color(this, R.attr.yu_danger));
             return;
         }
         applyRuntime(runtime);
@@ -2367,13 +2386,25 @@ public class MainActivity extends Activity {
         toggleIcon.setImageResource(active ? R.drawable.ic_power_light : R.drawable.ic_power_dark);
         toggleTitle.setText(active ? "停止" : "启动");
         toggleSubtitle.setText(active ? "停止实时推理" : "启动实时推理");
-        toggleTitle.setTextColor(getResources().getColor(
-                active ? R.color.stop_text : R.color.start_text));
-        toggleSubtitle.setTextColor(getResources().getColor(
-                active ? R.color.stop_text_sub : R.color.start_text_sub));
+        toggleTitle.setTextColor(ThemeKit.color(this,
+                active ? R.attr.yu_stop_text : R.attr.yu_start_text));
+        toggleSubtitle.setTextColor(ThemeKit.color(this,
+                active ? R.attr.yu_stop_text_sub : R.attr.yu_start_text_sub));
         String label = active ? "停止实时推理" : "启动实时推理";
         toggleCard.setContentDescription(label);
         toggleIcon.setContentDescription(label);
+    }
+
+    /** 深色时显示太阳（点了变浅色），浅色时显示月亮；无障碍描述同步更新。 */
+    private void refreshThemeButton() {
+        if (themeButtonIcon == null || themeButton == null) {
+            return;
+        }
+        boolean light = ThemeKit.isLight(this);
+        themeButtonIcon.setImageResource(light ? R.drawable.ic_theme_moon : R.drawable.ic_theme_sun);
+        String label = getString(light ? R.string.action_switch_dark : R.string.action_switch_light);
+        themeButtonIcon.setContentDescription(label);
+        themeButton.setContentDescription(label);
     }
 
     private void setDot(int color) {

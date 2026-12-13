@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
+    android:background="?attr/yu_bg"
     android:fillViewport="true"
     android:scrollbars="none">
 
@@ -25,7 +25,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="‹"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="26sp" />
 
             <TextView
@@ -33,7 +33,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:text="@string/title_wifi"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/yu_text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="4dp"
                 android:minHeight="70dp"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -67,7 +67,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/yu_text_secondary"
                     android:textSize="13sp" />
 
                 <TextView
@@ -79,7 +79,7 @@
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
                     android:text="@string/wifi_use"
-                    android:textColor="@color/accent"
+                    android:textColor="?attr/yu_accent"
                     android:textSize="13sp"
                     android:visibility="gone" />
             </LinearLayout>
@@ -98,7 +98,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/wifi_scan"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -107,7 +107,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/yu_text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -115,7 +115,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/wifi_available_networks"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/yu_text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -131,7 +131,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/phone_hotspot_section"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/yu_text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -148,7 +148,7 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="3dp"
                 android:text="@string/phone_hotspot_desc"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/yu_text_secondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -159,7 +159,7 @@
                 android:background="@drawable/bg_button_ghost"
                 android:gravity="center"
                 android:text="@string/phone_hotspot_button"
-                android:textColor="@color/accent"
+                android:textColor="?attr/yu_accent"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -172,7 +172,7 @@
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
             android:text="@string/wifi_fallback"
-            android:textColor="@color/danger"
+            android:textColor="?attr/yu_danger"
             android:textSize="14sp" />
     </LinearLayout>
 </ScrollView>

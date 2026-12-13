@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#26E5B45B" />
+    <solid android:color="?attr/yu_badge_warn_bg" />
     <corners android:radius="9dp" />
-    <stroke android:width="1dp" android:color="#55E5B45B" />
+    <stroke android:width="1dp" android:color="?attr/yu_badge_warn_stroke" />
 </shape>
