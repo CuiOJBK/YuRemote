@@ -50,7 +50,7 @@
     <string name="status_loading_console">正在加载控制台…</string>
     <string name="action_retry">重试</string>
     <string name="action_open_browser">用系统浏览器打开</string>
-    <string name="dialog_adapt_message">先试当前地址、上次可用地址和默认主机名；都不可用才扫本机网段。扫描只探测下面这个端口，填错会扫不到设备。建议优先用「扫描设备」。</string>
+    <string name="dialog_adapt_message">先试当前地址、上次可用地址和默认主机名；都不可用才扫本机网段。扫描优先探测下面的端口，并兜底 8080 和 80。</string>
     <string name="action_start_adapt">开始适配</string>
     <string name="dialog_reboot_title">确认重启设备？</string>
     <string name="dialog_reboot_message">设备会立即重启，期间连接中断，恢复后自动重连。</string>

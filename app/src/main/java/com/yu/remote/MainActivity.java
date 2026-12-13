@@ -1812,8 +1812,17 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                // 3) 多端口：配置端口优先，再兜底 8080 / 80
-                final int[] ports = new int[]{adaptPort};
+                // 3) 多端口：配置端口优先，再兜底 8080 / 80；去重避免重复扫描
+                final java.util.LinkedHashSet<Integer> portSet =
+                        new java.util.LinkedHashSet<Integer>();
+                portSet.add(adaptPort);
+                portSet.add(8080);
+                portSet.add(80);
+                final int[] ports = new int[portSet.size()];
+                int portCursor = 0;
+                for (Integer port : portSet) {
+                    ports[portCursor++] = port;
+                }
                 final List<NetworkScanner.HostResult> hits = new ArrayList<NetworkScanner.HostResult>();
                 for (int i = 0; i < networks.size() && hitsEmpty(hits) && !cancel.get(); i++) {
                     final NetworkScanner.LocalNetwork net = networks.get(i);
