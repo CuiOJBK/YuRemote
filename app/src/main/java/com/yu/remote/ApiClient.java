@@ -389,6 +389,35 @@ public final class ApiClient {
         return request("GET", "/api/state");
     }
 
+    // ------------------------------------------------------------ 局域网黑名单
+
+    /** 读取黑名单状态、当前拦截 IP 与可用状态。 */
+    public JSONObject lanBlocklist() throws ApiException {
+        return request("GET", "/api/system/lan-blocklist");
+    }
+
+    /** 扫描同网段可拉黑设备。 */
+    public JSONObject lanBlockScan() throws ApiException {
+        return request("POST", "/api/system/lan-blocklist/scan");
+    }
+
+    /** 拉黑单个 IPv4；设备端会再次校验地址合法性。 */
+    public JSONObject lanBlockApply(String ip) throws ApiException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("ip", ip);
+        } catch (JSONException e) {
+            throw new ApiException(0, "构造拉黑请求失败");
+        }
+        return request("POST", "/api/system/lan-blocklist",
+                body.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 清空黑名单。 */
+    public JSONObject lanBlockClear() throws ApiException {
+        return request("DELETE", "/api/system/lan-blocklist");
+    }
+
     private JSONObject request(String method, String path) throws ApiException {
         return request(method, path, null);
     }

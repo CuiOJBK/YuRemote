@@ -51,6 +51,13 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".LanBlockActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_lan_block"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
             android:name=".WifiActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"

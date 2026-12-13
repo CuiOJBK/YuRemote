@@ -345,6 +345,27 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 
 真机验证：手动点「自动适配地址」→ 填 8080 → 开始适配，弹窗正常关闭，地址保持 http://192.168.3.240:8080，其他功能未受影响。
 
+## 1.30 局域网黑名单（1.9.0 / 190）
+
+复刻网页端「局域网黑名单」功能到 APP。
+
+**网页端规则（已核对 JS 与接口）**：
+- 校验：`validateLanBlockIp` 用正则 + 每段 0-255 + 拒绝首段 0/127/≥224。
+- 接口：`GET /api/system/lan-blocklist` 读、`POST /scan` 扫、`POST {ip}` 加、`DELETE` 清。
+- 返回信封 `{ok, data}`；data 含 `blocked_ips`、`devices`、`supported`、`firewall_supported`、`message`、`chain`。
+- `firewall_supported=false` 时表示规则已保存但 iptables 不可用，网页提示"Web 前端会拦截该 IP"。
+- 状态徽标：无响应"未读取"、!supported"不可用"、有拦截"已启用"、空"未启用"。
+
+**APP 实现**：
+- `ApiClient` 加 4 个接口方法；`LanBlockActivity` + `activity_lan_block.xml` 照 WifiActivity 风格。
+- 下拉设备选中自动带入输入框；手动 IP 输入即时校验、非法禁用按钮；拉黑/清除均二次确认。
+- 最近一次结果缓存 SharedPreferences，读取失败时展示缓存并标注"网络不可用"。
+- 日志上限 30 行，避免长时间使用累积。
+
+**踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+真机验证：入口打开正常；读到"未启用"与 iptables 提示；扫描正常；拉黑 192.168.176.50 后状态"已启用"、设备端一致；非法 999.1.1.1 按钮禁用；清除后恢复空列表、设备端一致。
+
 ## 2. 目录结构
 
 ```

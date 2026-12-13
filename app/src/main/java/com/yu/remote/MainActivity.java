@@ -349,6 +349,14 @@ public class MainActivity extends Activity {
             }
         });
 
+        findViewById(R.id.lanBlockEntryButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideKeyboard();
+                startActivity(new Intent(MainActivity.this, LanBlockActivity.class));
+            }
+        });
+
         findViewById(R.id.exportAssetsButton).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

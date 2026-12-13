@@ -129,4 +129,25 @@
     <string name="quick_long_hint">长按任一卡片重新配置该槽位</string>
     <string name="model_info_failed">模型信息获取失败</string>
     <string name="model_info_loading">正在获取模型信息…</string>
+    <string name="title_lan_block">局域网黑名单</string>
+    <string name="lan_block_status_unknown">未读取</string>
+    <string name="lan_block_status_unavailable">不可用</string>
+    <string name="lan_block_status_on">已启用</string>
+    <string name="lan_block_status_off">未启用</string>
+    <string name="lan_block_hint">被拉黑 IP 将无法访问本机网页和服务。仅支持单个 IPv4，不能填写网段。</string>
+    <string name="lan_block_devices">发现的设备</string>
+    <string name="lan_block_device_hint_empty">点击扫描设备后，从列表里选择要拉黑的 IP。</string>
+    <string name="lan_block_device_hint_ready">选择一个设备后点击拉黑；被拉黑 IP 将无法访问本机。</string>
+    <string name="lan_block_manual_ip">手动 IP</string>
+    <string name="lan_block_ip_hint">192.168.176.50</string>
+    <string name="lan_block_scan">扫描设备</string>
+    <string name="lan_block_apply">拉黑选中 IP</string>
+    <string name="lan_block_clear">清除黑名单</string>
+    <string name="lan_block_confirm_apply">确认拉黑 %1$s？该设备将无法访问本机网页和服务。</string>
+    <string name="lan_block_confirm_clear">确认清除局域网黑名单？</string>
+    <string name="lan_block_apply_done">已拉黑 %1$s</string>
+    <string name="lan_block_clear_done">局域网黑名单已清除</string>
+    <string name="lan_block_scan_done">局域网设备已刷新</string>
+    <string name="lan_block_scan_empty">未发现可选择设备</string>
+    <string name="lan_block_cached">网络不可用，显示上次读取结果</string>
 </resources>
