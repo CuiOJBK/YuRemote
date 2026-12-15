@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.0.0`，`versionCode = 200` |
+| 版本 | `versionName = 2.1.1`，`versionCode = 211` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -365,6 +365,12 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
 
 真机验证：入口打开正常；读到"未启用"与 iptables 提示；扫描正常；拉黑 192.168.176.50 后状态"已启用"、设备端一致；非法 999.1.1.1 按钮禁用；清除后恢复空列表、设备端一致。
+
+## 2.1 小版本修正（2.1.1 / 211）
+
+- 删除 `AndroidManifest.xml` 中 `LicenseActivity` 的重复声明（原有两段完全相同的 activity 标签，保留其一）。属性一致，实际行为无差异，属冗余清理。
+- 版本：2.1.0 → 2.1.1。注意 `ffc5637`（GeckoView 集成）实际未提交 `app/build.gradle` 的版本号改动，2.1.0/210 只存在于未提交工作区；本次提交才把 2.1.1/211 真正入库并推送。
+- 真机验证：安装 2.1.1/211，首页正常启动（73 节点），无崩溃。
 
 ## 2.0 P0-P1 原生化大版本（2.0.0 / 200）
 
