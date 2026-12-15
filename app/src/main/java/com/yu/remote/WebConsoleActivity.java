@@ -23,6 +23,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -52,6 +53,10 @@ public class WebConsoleActivity extends Activity {
     private static final String ROUTE = "/#/control/hotkeys";
 
     private WebView webView;
+    /** 方案 A：系统 WebView < 90 时用内置 GeckoView 内核承载控制台。 */
+    private FrameLayout wcContainer;
+    private GeckoConsole geckoConsole;
+    private boolean geckoMode;
     private ProgressBar progress;
     private LinearLayout statePanel;
     private ProgressBar spinner;
@@ -133,7 +138,10 @@ public class WebConsoleActivity extends Activity {
         configureWebView();
         updateBrowserUi();
         if (engineTooOld()) {
-            showEngineWarning();
+            // 内置 GeckoView 内核可用则替换内核，否则退回原来的提示 + 系统浏览器兜底
+            if (!startGeckoConsole()) {
+                showEngineWarning();
+            }
         } else {
             String initialUrl = resolvedUrl();
             allowedOrigins.add(originOf(initialUrl));
@@ -467,6 +475,111 @@ public class WebConsoleActivity extends Activity {
         return allowedOrigins.contains(originOf(url));
     }
 
+    // ------------------------------------------------------------ GeckoView 内核（方案 A）
+
+    /**
+     * 系统 WebView 太旧（Chromium < 90）时启用内置 GeckoView。
+     * 只在 API>=26 且 APK 确实打包了 GeckoView 类时返回 true。
+     */
+    private boolean startGeckoConsole() {
+        if (Build.VERSION.SDK_INT < 26) {
+            return false;
+        }
+        try {
+            Class.forName("org.mozilla.geckoview.GeckoView");
+        } catch (Throwable t) {
+            return false;
+        }
+        try {
+            wcContainer = (FrameLayout) findViewById(R.id.wcContainer);
+            geckoConsole = new GeckoConsole(this, wcContainer, geckoListener);
+            geckoMode = true;
+            webView.setVisibility(View.GONE);
+            String initialUrl = resolvedUrl();
+            allowedOrigins.add(originOf(initialUrl));
+            load(initialUrl);
+            return true;
+        } catch (Throwable t) {
+            android.util.Log.w("WebConsole", "GeckoView init failed: " + t);
+            geckoConsole = null;
+            geckoMode = false;
+            if (webView != null) {
+                webView.setVisibility(View.VISIBLE);
+            }
+            return false;
+        }
+    }
+
+    private final GeckoConsole.Listener geckoListener = new GeckoConsole.Listener() {
+        @Override
+        public boolean isAllowedUrl(String url) {
+            return handleUrlAllow(url);
+        }
+
+        @Override
+        public void onPageStart(String url) {
+            android.util.Log.w("GeckoBridge", "pageStart " + url);
+            pageFailed = false;
+            blockedMessage = null;
+            showLoading("正在加载控制台…");
+        }
+
+        @Override
+        public void onProgress(int value) {
+            progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
+            progress.setProgress(value);
+        }
+
+        @Override
+        public void onPageFinished(boolean success) {
+            android.util.Log.w("GeckoBridge", "pageStop success=" + success + " pageFailed=" + pageFailed);
+            progress.setVisibility(View.GONE);
+            if (success && !pageFailed) {
+                hideStatePanel();
+            }
+        }
+
+        @Override
+        public void onLocation(String url) {
+            checkConsoleActivation(url, null);
+        }
+
+        @Override
+        public void onTitle(String title) {
+            checkConsoleActivation(null, title);
+        }
+
+        @Override
+        public void onError(String message) {
+            android.util.Log.w("GeckoBridge", "pageError " + message);
+            pageFailed = true;
+            showError("无法打开控制台：" + message);
+        }
+
+        @Override
+        public void onBlocked(String url) {
+            toast("已阻止跳转到外部地址：" + hostOf(url));
+        }
+    };
+
+    /**
+     * 网页端「需要输入激活码的授权流程」出现时拉起原生激活页。
+     * GeckoView 162 没有 evaluateJS，改为事件驱动（与旧 WebView JS 轮询等价）：
+     *   redirectToActivationPage() 会把地址跳到 ?activation=1 并把 title 设为「设备激活」。
+     */
+    private void checkConsoleActivation(String url, String title) {
+        boolean gate = (url != null && url.contains("activation=1"))
+                || (title != null && "设备激活".equals(title));
+        if (!gate) {
+            return;
+        }
+        if (ActivationGate.mayPrompt()) {
+            Intent intent = new Intent(WebConsoleActivity.this, LicenseActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        }
+    }
+
     // ------------------------------------------------------------ 加载状态
 
     private void load(String url) {
@@ -476,7 +589,11 @@ public class WebConsoleActivity extends Activity {
         openBrowser.setVisibility(View.GONE);
         spinner.setVisibility(View.VISIBLE);
         showLoading("正在加载控制台…");
-        webView.loadUrl(url);
+        if (geckoMode && geckoConsole != null) {
+            geckoConsole.load(url);
+        } else {
+            webView.loadUrl(url);
+        }
     }
 
     private void reloadHome() {
@@ -514,6 +631,14 @@ public class WebConsoleActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (geckoMode && geckoConsole != null) {
+            if (geckoConsole.canGoBack()) {
+                geckoConsole.goBack();
+                return;
+            }
+            super.onBackPressed();
+            return;
+        }
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
             return;
@@ -558,9 +683,13 @@ public class WebConsoleActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        licenseWatchRunning = true;
-        licenseWatchHandler.removeCallbacks(licenseWatchTask);
-        licenseWatchHandler.post(licenseWatchTask);
+        if (geckoMode && geckoConsole != null) {
+            geckoConsole.setActive(true);
+        } else {
+            licenseWatchRunning = true;
+            licenseWatchHandler.removeCallbacks(licenseWatchTask);
+            licenseWatchHandler.post(licenseWatchTask);
+        }
         if (webView != null) {
             webView.onResume();
         }
@@ -570,6 +699,9 @@ public class WebConsoleActivity extends Activity {
     protected void onPause() {
         licenseWatchRunning = false;
         licenseWatchHandler.removeCallbacks(licenseWatchTask);
+        if (geckoMode && geckoConsole != null) {
+            geckoConsole.setActive(false);
+        }
         if (webView != null) {
             webView.onPause();
         }
@@ -580,6 +712,10 @@ public class WebConsoleActivity extends Activity {
     @Override
     protected void onDestroy() {
         MdnsResolver.release();
+        if (geckoConsole != null) {
+            geckoConsole.destroy();
+            geckoConsole = null;
+        }
         if (webView != null) {
             ViewGroup parent = (ViewGroup) webView.getParent();
             if (parent != null) {

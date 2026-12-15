@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# 无 Gradle 构建 APK：aapt2 -> javac -> d8 -> 打包 -> zipalign -> apksigner
+# 无 Gradle 构建 APK：aapt2 -> javac -> R8 -> 打包(lib/assets) -> zipalign -> apksigner
+# 内置 GeckoView 内核（../geckoview），用于系统 WebView < 90 时承载网页控制台。
+# 设置 NO_GECKO=1 可构建不含 GeckoView 的瘦包（退回 D8，不压缩混淆也照旧）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"          # 项目根 (YuRemote)
@@ -11,6 +13,22 @@ PLATFORM="$(cygpath -w "$SDK/platforms/android-34/android.jar")"
 OUT="$ROOT/build"
 APP="$ROOT/app/src/main"
 OUTW="$(cygpath -w "$OUT")"
+
+# GeckoView 内核目录（AAR 解包产物）
+GECKO="$ROOT/../geckoview"
+GECKO_CLASSES="$GECKO/classes.jar"
+GECKO_RES="$GECKO/extracted/res"
+GECKO_ASSETS="$GECKO/extracted/assets"
+GECKO_JNI="$GECKO/extracted/jni/arm64-v8a"
+GECKO_PRO="$GECKO/proguard.txt"
+WITH_GECKO="${NO_GECKO:-0}"
+WITH_GECKO=$((1 - WITH_GECKO))
+if [ "$WITH_GECKO" = "1" ]; then
+  for f in "$GECKO_CLASSES" "$GECKO_ASSETS/omni.ja" "$GECKO_JNI/libxul.so"; do
+    [ -f "$f" ] || { echo "缺少 GeckoView 产物：$f（先解包 AAR）"; exit 1; }
+  done
+fi
+echo "GeckoView 内核: $([ "$WITH_GECKO" = "1" ] && echo 启用 || echo 关闭)"
 
 # 版本号：只维护 build.gradle 的 versionName，versionCode 自动推导
 # 1.0.0 -> 100 | 1.0.1 -> 101 | 1.1.0 -> 110 | 2.0.0 -> 200
@@ -29,6 +47,14 @@ echo "版本: $VERSION_NAME ($VERSION_CODE)"
 BTW="$(cygpath -w "$BT")"
 ROOTW="$(cygpath -w "$ROOT")"
 
+# 新版 R8/D8（9.6.3）：build-tools 34 自带的 8.2.2 处理 GeckoView 的 Java 17 class 会内部 NPE
+R8_JAR="$GECKO/r8-9.6.3.jar"
+R8_CP="$BTW\\lib\\d8.jar"
+if [ "$WITH_GECKO" = "1" ] && [ -f "$R8_JAR" ]; then
+  R8_CP="$(cygpath -w "$R8_JAR")"
+fi
+
+
 export JAVA_HOME="$JDK"
 export PATH="$JDK/bin:$PATH"
 
@@ -37,11 +63,36 @@ mkdir -p "$OUT"/{res,gen,classes,dex}
 
 echo "[1/6] aapt2 compile"
 "$BT/aapt2.exe" compile --dir "$(cygpath -w "$APP/res")" -o "$OUTW\\compiled.zip"
+AAPT_EXTRA_ZIPS=()
+AAPT_EXTRA_PKGS=""
+if [ "$WITH_GECKO" = "1" ]; then
+  mkdir -p "$OUT/gecko-res"
+  "$BT/aapt2.exe" compile --dir "$(cygpath -w "$GECKO_RES")" -o "$OUTW\\gecko-compiled.zip"
+  AAPT_EXTRA_ZIPS+=("$OUTW\\gecko-compiled.zip")
+  # androidx 依赖（core/lifecycle/startup…）也带资源，和 Gradle 一样一并编进来并生成它们的 R
+  axn=0
+  while IFS= read -r d; do
+    d="${d%$'\r'}"
+    [ -z "$d" ] && continue
+    axn=$((axn+1))
+    "$BT/aapt2.exe" compile --dir "$(cygpath -w "$GECKO/androidx-deps/$d")" -o "$OUTW\\axres-$axn.zip"
+    AAPT_EXTRA_ZIPS+=("$OUTW\\axres-$axn.zip")
+  done < "$GECKO/androidx-deps/resdirs.txt"
+  AAPT_EXTRA_PKGS="org.mozilla.geckoview,$(tr -d '\r\n' < "$GECKO/androidx-deps/packages.txt")"
+fi
 
 echo "[2/6] aapt2 link"
 # AGP 8 的 manifest 不含 package，aapt2 独立链接需要，构建时注入副本
-sed 's|<manifest xmlns:android="http://schemas.android.com/apk/res/android">|<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yu.remote">|' \
+sed '0,/<manifest/s|<manifest|<manifest package="com.yu.remote"|' \
   "$APP/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
+LINK_EXTRA=()
+if [ "$WITH_GECKO" = "1" ]; then
+  # 额外生成 org.mozilla.geckoview.R 与各 androidx 包的 R（它们内部类引用了自己的 R）
+  # --extra-packages 只能单包名重复传，不能逗号拼接
+  for pkg in org.mozilla.geckoview $(tr ',' ' ' < "$GECKO/androidx-deps/packages.txt"); do
+    LINK_EXTRA+=(--extra-packages "$pkg")
+  done
+fi
 "$BT/aapt2.exe" link \
   -o "$OUTW\\app-unsigned.apk" \
   -I "$PLATFORM" \
@@ -52,41 +103,84 @@ sed 's|<manifest xmlns:android="http://schemas.android.com/apk/res/android">|<ma
   --version-code "$VERSION_CODE" \
   --version-name "$VERSION_NAME" \
   --auto-add-overlay \
-  "$OUTW\\compiled.zip"
+  "${LINK_EXTRA[@]}" \
+  "$OUTW\\compiled.zip" \
+  "${AAPT_EXTRA_ZIPS[@]}"
 
 echo "[3/6] javac"
 # javac 在 Windows 下必须用 Windows 路径
 { find "$APP/java" "$OUT/gen" -name '*.java' | while read -r f; do cygpath -w "$f"; done; } > "$OUT/sources.txt"
+JAVAC_CP="$PLATFORM"
+if [ "$WITH_GECKO" = "1" ]; then
+  JAVAC_CP="$PLATFORM;$(cygpath -w "$GECKO_CLASSES")"
+fi
 javac -J-Duser.language=en -encoding UTF-8 -source 8 -target 8 -nowarn \
-  -bootclasspath "$PLATFORM" -classpath "$PLATFORM" \
+  -bootclasspath "$PLATFORM" -classpath "$JAVAC_CP" \
   -d "$OUTW\\classes" "@$(cygpath -w "$OUT/sources.txt")"
 echo "    class 文件数: $(find "$OUT/classes" -name '*.class' | wc -l)"
 
-echo "[4/6] R8（压缩 + 混淆，NO_SHRINK=1 可退回 d8）"
+echo "[4/6] R8（我们的类做压缩混淆）+ d8（GeckoView 原样 dex）"
 (cd "$OUT/classes" && "$JAVA_HOME/bin/jar" cf "$OUT/classes.jar" .)
 if [ "${NO_SHRINK:-0}" = "1" ]; then
   "$BT/d8.bat" --release --min-api 21 --lib "$PLATFORM" --output "$OUTW\\dex" "$OUTW\\classes.jar"
 else
-  "$JAVA_HOME/bin/java" -cp "$BTW\\lib\\d8.jar" com.android.tools.r8.R8 \
+  PG_CONF="$ROOTW\\proguard-rules.pro"
+  R8_LIB_EXTRA=()
+  if [ "$WITH_GECKO" = "1" ]; then
+    # GeckoView 的 class 不能作为 R8 的 program 输入（会有内部 NPE），但必须以 --lib 提供：
+    # 让 R8 认识 GeckoSession.ProgressDelegate 等接口，才能保留我们的 @Override 回调方法名，
+    # 否则 R8 会把 onPageStop 之类当普通方法混淆掉，运行时 GeckoView 调不到。
+    R8_LIB_EXTRA=(--lib "$(cygpath -w "$GECKO_CLASSES")")
+  fi
+  "$JAVA_HOME/bin/java" -cp "$R8_CP" com.android.tools.r8.R8 \
     --release --min-api 21 \
     --lib "$PLATFORM" \
-    --pg-conf "$ROOTW\\proguard-rules.pro" \
+    "${R8_LIB_EXTRA[@]}" \
+    --pg-conf "$PG_CONF" \
     --output "$OUTW\\dex" \
     "$OUTW\\classes.jar"
 fi
-ls -la "$OUT/dex/classes.dex"
+if [ "$WITH_GECKO" = "1" ]; then
+  # GeckoView + 它运行时依赖的 androidx（lifecycle/startup/collection/core/kotlin-stdlib…）原样 dex
+  rm -rf "$OUT/gecko-dex"; mkdir -p "$OUT/gecko-dex"
+  GECKO_DEX_INPUTS=("$(cygpath -w "$GECKO_CLASSES")")
+  while IFS= read -r j; do
+    j="${j%$'\r'}"
+    [ -n "$j" ] && GECKO_DEX_INPUTS+=("$(cygpath -w "$GECKO/androidx-deps/$j")")
+  done < "$GECKO/androidx-deps/jars.txt"
+  "$JAVA_HOME/bin/java" -cp "$R8_CP" com.android.tools.r8.D8 --release --min-api 26 --lib "$PLATFORM" --output "$OUTW\\gecko-dex" "${GECKO_DEX_INPUTS[@]}"
+fi
+ls -la "$OUT/dex"
 
-echo "[5/6] 打包 dex + zipalign"
-python - "$OUT" <<'PY'
+echo "[5/6] 打包 dex + GeckoView(lib/assets) + zipalign"
+python - "$OUT" "$WITH_GECKO" "$GECKO" <<'PY'
 import sys, zipfile, shutil, os
-out = sys.argv[1]
+out, with_gecko, gecko = sys.argv[1], sys.argv[2] == "1", sys.argv[3]
 src = os.path.join(out, "app-unsigned.apk")
 dst = os.path.join(out, "app-dex.apk")
 shutil.copyfile(src, dst)
-# APK 是 zip，直接追加 classes.dex 到根目录（重复名先剔除）
+entries = []
+dex = os.path.join(out, "dex")
+for n in sorted(os.listdir(dex)):
+    if n.endswith(".dex"):
+        entries.append((os.path.join(dex, n), n))
+if with_gecko:
+    gdex = os.path.join(out, "gecko-dex")
+    for n in sorted(os.listdir(gdex)):
+        if n.endswith(".dex"):
+            base = n.replace("classes", "").replace(".dex", "")
+            idx = int(base) if base else 1
+            entries.append((os.path.join(gdex, n), "classes%d.dex" % (idx + 1)))
 with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
-    z.write(os.path.join(out, "dex", "classes.dex"), "classes.dex")
-print("   dex 已写入 APK")
+    for path, arc in entries:
+        z.write(path, arc)
+    if with_gecko:
+        z.write(os.path.join(gecko, "extracted", "assets", "omni.ja"), "assets/omni.ja")
+        jni = os.path.join(gecko, "extracted", "jni", "arm64-v8a")
+        for n in sorted(os.listdir(jni)):
+            if n.endswith(".so"):
+                z.write(os.path.join(jni, n), "lib/arm64-v8a/" + n)
+print("   dex:", [e[1] for e in entries], "gecko:", with_gecko)
 PY
 "$BT/zipalign.exe" -f -p 4 "$OUTW\\app-dex.apk" "$OUTW\\app-aligned.apk"
 
