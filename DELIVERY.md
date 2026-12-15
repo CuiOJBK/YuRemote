@@ -14,9 +14,9 @@
 
 | 文件 | 大小 | 说明 |
 |---|---|---|
-| `YuRemote-v1.apk` | 242,170 B | 已签名成品，可直接安装 |
-| `app/` | — | 完整源码（Java + 资源），5 个类、34 个资源文件 |
-| `scripts/build_apk.sh` | 3.0 KB | 免 Gradle 一键构建脚本 |
+| `YuRemote-v1.apk` | 95,344,112 B（约 95.3 MB） | 已签名成品，内置 GeckoView 162 内核 |
+| `app/` | — | 完整源码（Java + 资源），22 个 Java 类、15 个布局文件 |
+| `scripts/build_apk.sh` | — | 免 Gradle 一键构建（含 GeckoView 内核打包） |
 | `verify/` | — | 桌面端 JVM 验证工程（无需手机即可跑 `ApiClient` 逻辑） |
 | `docs/api-analysis.md` | 10 KB | 接口抓包分析：启停、模型切换、电源、403 同源校验 |
 | `docs/network-scan.md` | 9 KB | 网段识别、扫描、自动适配与回退实现 |
@@ -27,8 +27,8 @@
 **APK 校验值**
 
 ```
-sha256   ec291d2d147b69e4a1a80e5293d5a73d63f13702cbd40a20894cfa48e5e465d9
-大小     242,170 字节
+sha256   c429d2c2d17d4e3bf1c1bc30401f5f5f293eacbad3926fc119d698a00e40c2fb
+大小     95,344,112 字节
 签名     CN=Android Debug, O=Android, C=US（debug.keystore，口令 android）
 证书指纹 ad95042d6dfbdd05d8abe7128a352d57176724ccb3ec56041288521055932790
 ```
