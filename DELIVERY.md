@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.1`，`versionCode = 211` |
+| 版本 | `versionName = 2.1.2`，`versionCode = 212` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,20 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.2 修复控制中心下拉列表无法选择（2.1.2 / 212）
+
+**问题**：通过 APP 进入控制中心后，网页里的 `<select>` 下拉列表（热键页主/副按键、辅助功能开火配置等）点不开或选不了。
+
+**根因**：GeckoView 对网页 `<select>` 弹选项时调用 `PromptDelegate.onChoicePrompt()`，而 `GeckoConsole.java` 只实现了 alert / button / text 三种对话框，没有实现 onChoicePrompt——GeckoView 默认实现直接取消选择，表现为列表无法交互。
+
+**修复**：`GeckoConsole` 实现 `onChoicePrompt()`，用原生 `AlertDialog` 承载选项：
+- 单选（`ChoicePrompt.Type.SINGLE=2`）用 `setSingleChoiceItems` + `prompt.confirm(choice)`；
+- 多选（`MULTIPLE=3`）用 `setMultiChoiceItems` + `prompt.confirm(Choice[])`；
+- 菜单（`MENU=1`）按单选处理；跳过 disabled 项；Activity 结束时 dismiss 兜底。
+- 关键坑：常量值是 MENU=1 / SINGLE=2 / MULTIPLE=3（官方文档确认），最初误把 2 当多选导致显示 checkbox，已修正。
+
+**验证**：NX629J（Android 11，系统 WebView 83 → 走 GeckoView 分支），控制中心热键页点「主按键」→ 弹出原生单选列表（6 项，当前项 radio 选中）→ 点「中键」→ 对话框关闭，页面 select 由「左键」变为「中键」，值成功写回网页。
 
 ## 2.1 小版本修正（2.1.1 / 211）
 

@@ -183,6 +183,92 @@ final class GeckoConsole {
             }
 
             @Override
+            public GeckoResult<PromptResponse> onChoicePrompt(GeckoSession s,
+                                                              final ChoicePrompt prompt) {
+                final GeckoResult<PromptResponse> result = new GeckoResult<PromptResponse>();
+                if (activity.isFinishing()) {
+                    result.complete(prompt.dismiss());
+                    return result;
+                }
+                // 网页里的 <select> 在 GeckoView 中走 ChoicePrompt；不实现时默认直接取消，
+                // 表现就是下拉列表点不开/选不了。这里用原生 AlertDialog 承载选项。
+                final ChoicePrompt.Choice[] choices = prompt.choices;
+                if (choices == null || choices.length == 0) {
+                    result.complete(prompt.dismiss());
+                    return result;
+                }
+                final CharSequence[] labels = new CharSequence[choices.length];
+                final boolean[] checked = new boolean[choices.length];
+                int selectedIndex = -1;
+                for (int i = 0; i < choices.length; i++) {
+                    ChoicePrompt.Choice choice = choices[i];
+                    String label = choice.label == null ? "" : choice.label;
+                    labels[i] = choice.disabled ? label + "（不可用）" : label;
+                    checked[i] = choice.selected;
+                    if (choice.selected) {
+                        selectedIndex = i;
+                    }
+                }
+                AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+                        .setTitle(titleOf(prompt.title, "选择"))
+                        .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                            @Override
+                            public void onCancel(DialogInterface dialog) {
+                                result.complete(prompt.dismiss());
+                            }
+                        });
+                // type: 1=单选菜单 2=多选 3=菜单；普通 <select> 为单选。
+                android.util.Log.w("GeckoChoice", "type=" + prompt.type
+                        + " choices=" + (choices == null ? 0 : choices.length));
+                // ChoicePrompt.Type: MENU=1, SINGLE=2, MULTIPLE=3
+                final boolean multiple = prompt.type == 3;
+                if (multiple) {
+                    builder.setMultiChoiceItems(labels, checked,
+                            new DialogInterface.OnMultiChoiceClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which, boolean isChecked) {
+                                    checked[which] = isChecked;
+                                }
+                            });
+                } else {
+                    builder.setSingleChoiceItems(labels, selectedIndex,
+                            new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    ChoicePrompt.Choice choice = choices[which];
+                                    if (choice != null && !choice.disabled) {
+                                        result.complete(prompt.confirm(choice));
+                                        dialog.dismiss();
+                                    }
+                                }
+                            });
+                }
+                builder.setNegativeButton("取消", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        result.complete(prompt.dismiss());
+                    }
+                });
+                if (multiple) {
+                    builder.setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            java.util.List<ChoicePrompt.Choice> picked =
+                                    new java.util.ArrayList<ChoicePrompt.Choice>();
+                            for (int i = 0; i < choices.length; i++) {
+                                if (checked[i] && !choices[i].disabled) {
+                                    picked.add(choices[i]);
+                                }
+                            }
+                            result.complete(prompt.confirm(picked.toArray(new ChoicePrompt.Choice[0])));
+                        }
+                    });
+                }
+                builder.show();
+                return result;
+            }
+
+            @Override
             public GeckoResult<PromptResponse> onTextPrompt(GeckoSession s, final TextPrompt prompt) {
                 final GeckoResult<PromptResponse> result = new GeckoResult<PromptResponse>();
                 if (activity.isFinishing()) {
