@@ -57,13 +57,30 @@
             android:padding="14dp">
 
             <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/lan_block_current_ip"
+                android:textColor="?attr/yu_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/lanBlockCurrentIp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/lan_block_ip_empty"
+                android:textColor="?attr/yu_text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/lanBlockSummary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:lineSpacingExtra="4dp"
-                android:minHeight="70dp"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="3dp"
                 android:textColor="?attr/yu_text_secondary"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:layout_width="match_parent"

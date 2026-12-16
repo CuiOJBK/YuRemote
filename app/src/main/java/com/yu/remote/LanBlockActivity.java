@@ -40,6 +40,7 @@ public class LanBlockActivity extends Activity {
     private SharedPreferences prefs;
 
     private TextView statusPill;
+    private TextView currentIp;
     private TextView summary;
     private TextView deviceHint;
     private TextView inputError;
@@ -64,6 +65,7 @@ public class LanBlockActivity extends Activity {
         client = new ApiClient(prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE));
 
         statusPill = (TextView) findViewById(R.id.lanBlockStatusPill);
+        currentIp = (TextView) findViewById(R.id.lanBlockCurrentIp);
         summary = (TextView) findViewById(R.id.lanBlockSummary);
         deviceHint = (TextView) findViewById(R.id.lanBlockDeviceHint);
         inputError = (TextView) findViewById(R.id.lanBlockInputError);
@@ -303,6 +305,7 @@ public class LanBlockActivity extends Activity {
                             toast(getString(R.string.lan_block_apply_done, ip));
                             appendLog("已拉黑 " + ip);
                             setBusy(false);
+                            refresh();
                         }
                     });
                 } catch (final ApiClient.ApiException e) {
@@ -352,6 +355,7 @@ public class LanBlockActivity extends Activity {
                             toast(getString(R.string.lan_block_clear_done));
                             appendLog(getString(R.string.lan_block_clear_done));
                             setBusy(false);
+                            refresh();
                         }
                     });
                 } catch (final ApiClient.ApiException e) {
@@ -396,11 +400,13 @@ public class LanBlockActivity extends Activity {
         } else {
             statusPill.setText(R.string.lan_block_status_off);
         }
+        // 与网页端一致：大号 IP + 灰色说明；无数据时显示 -- 与「未设置局域网黑名单」
+        currentIp.setText(blocked.length() > 0 ? current : getString(R.string.lan_block_ip_empty));
         StringBuilder text = new StringBuilder();
-        text.append("当前拉黑 IP：").append(current).append("\n");
-        text.append(message);
-        if (!firewall && supported) {
-            text.append("\n注意：系统缺少 iptables，规则已保存但不会实际拦截网络访问。");
+        if (blocked.length() > 0) {
+            text.append(message);
+        } else {
+            text.append(getString(R.string.lan_block_no_data));
         }
         if (fromCache) {
             text.append("\n").append(getString(R.string.lan_block_cached));
@@ -448,6 +454,7 @@ public class LanBlockActivity extends Activity {
 
     private void renderFailure(String message) {
         statusPill.setText(R.string.lan_block_status_unknown);
+        currentIp.setText(R.string.lan_block_ip_empty);
         summary.setText(message);
         clearButton.setEnabled(false);
         applyButton.setEnabled(false);

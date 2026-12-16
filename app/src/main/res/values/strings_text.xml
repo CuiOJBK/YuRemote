@@ -158,6 +158,11 @@
     <string name="lan_block_status_unavailable">不可用</string>
     <string name="lan_block_status_on">已启用</string>
     <string name="lan_block_status_off">未启用</string>
+    <string name="lan_block_current_ip">当前拉黑 IP</string>
+    <string name="lan_block_ip_empty">--</string>
+    <string name="lan_block_no_data">未设置局域网黑名单</string>
+    <string name="lan_block_devices_count">发现设备：%1$d 个</string>
+    <string name="lan_block_devices_none">发现设备：--</string>
     <string name="lan_block_hint">被拉黑 IP 将无法访问本机网页和服务。仅支持单个 IPv4，不能填写网段。</string>
     <string name="lan_block_devices">发现的设备</string>
     <string name="lan_block_device_hint_empty">点击扫描设备后，从列表里选择要拉黑的 IP。</string>
