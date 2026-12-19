@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.4`，`versionCode = 214` |
+| 版本 | `versionName = 2.1.5`，`versionCode = 215` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,17 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.5 有线网络改内联展示（2.1.5 / 215）
+
+按用户要求调整 2.1.4 的实现：去掉独立详情页与入口，仅保留有线网络信息，直接集成到 Wi-Fi 配置页。
+
+- 删除 `EthernetActivity.java`、`activity_ethernet.xml`、Manifest 注册、proguard keep 与入口监听。
+- `activity_wifi.xml`：原「有线网络详情」入口按钮位置替换为内联卡片（小标签「有线网络」+ 状态徽标 + 大号 IP + 说明），样式沿用 APP 卡片主题。
+- `WifiActivity.renderState()` 直接渲染 `ethernet_connected` / `ethernet_ip4`：已连接时绿色徽标 + IP +「有线网络已连接」；未连接时灰色徽标 + `--` +「Wi-Fi 与有线可同时使用」。
+- 清理不再使用的字符串（当前 Wi-Fi、设备地址、互联网映射、详情页标题等 16 条），保留 6 条有线相关文案。
+
+真机验证：Wi-Fi 配置页直接显示「有线网络 / 已连接 / 192.168.3.240 / 有线网络已连接」，无独立入口；dex 中已无 EthernetActivity；无崩溃。
 
 ## 2.4 有线网络详情页（2.1.4 / 214）
 

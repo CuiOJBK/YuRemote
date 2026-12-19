@@ -36,6 +36,9 @@ public class WifiActivity extends Activity {
     private ApiClient client;
     private TextView statusText;
     private TextView wifiIpText;
+    private TextView wiredPill;
+    private TextView wiredIp;
+    private TextView wiredHint;
     private TextView operationText;
     private String deviceIp;
     private LinearLayout networkList;
@@ -54,6 +57,9 @@ public class WifiActivity extends Activity {
 
         statusText = (TextView) findViewById(R.id.wifiStatusText);
         wifiIpText = (TextView) findViewById(R.id.wifiIpText);
+        wiredPill = (TextView) findViewById(R.id.wifiWiredPill);
+        wiredIp = (TextView) findViewById(R.id.wifiWiredIp);
+        wiredHint = (TextView) findViewById(R.id.wifiWiredHint);
         operationText = (TextView) findViewById(R.id.wifiOperationStatus);
         networkList = (LinearLayout) findViewById(R.id.wifiList);
 
@@ -80,14 +86,6 @@ public class WifiActivity extends Activity {
             @Override
             public void onClick(View v) {
                 reload(true);
-            }
-        });
-
-        // 有线网络详情入口：展示当前 Wi-Fi、设备地址与有线网络状态
-        findViewById(R.id.ethernetEntryButton).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(WifiActivity.this, EthernetActivity.class));
             }
         });
 
@@ -182,6 +180,19 @@ public class WifiActivity extends Activity {
         wifiIpText.setText(getString(R.string.wifi_ip_label, deviceIp.isEmpty() ? "—" : deviceIp));
         findViewById(R.id.wifiUseIpButton).setVisibility(
                 deviceIp.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean ethernetConnected = state.optBoolean("ethernet_connected", false);
+        String ethernetIp = state.optString("ethernet_ip4", "");
+        wiredPill.setText(ethernetConnected ? R.string.ethernet_wired_connected
+                : R.string.ethernet_wired_disconnected);
+        wiredPill.setTextColor(ThemeKit.color(this,
+                ethernetConnected ? R.attr.yu_ok : R.attr.yu_text_secondary));
+        wiredPill.setBackgroundResource(ethernetConnected
+                ? R.drawable.bg_badge_ok : R.drawable.bg_badge_warn);
+        wiredIp.setText(ethernetConnected && !ethernetIp.isEmpty()
+                ? ethernetIp : getString(R.string.ethernet_value_dash));
+        wiredHint.setText(ethernetConnected && !ethernetIp.isEmpty()
+                ? getString(R.string.ethernet_wired_hint_ip)
+                : getString(R.string.ethernet_wired_hint_idle));
 
         networkList.removeAllViews();
         JSONArray networks = state.optJSONArray("networks");
