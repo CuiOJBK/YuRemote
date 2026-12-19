@@ -83,6 +83,14 @@ public class WifiActivity extends Activity {
             }
         });
 
+        // 有线网络详情入口：展示当前 Wi-Fi、设备地址与有线网络状态
+        findViewById(R.id.ethernetEntryButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(WifiActivity.this, EthernetActivity.class));
+            }
+        });
+
         // 局域网黑名单入口：仅做页面跳转，黑名单管理逻辑在 LanBlockActivity 内
         findViewById(R.id.lanBlockEntryButton).setOnClickListener(new View.OnClickListener() {
             @Override

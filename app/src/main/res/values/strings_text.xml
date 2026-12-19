@@ -179,4 +179,26 @@
     <string name="lan_block_scan_done">局域网设备已刷新</string>
     <string name="lan_block_scan_empty">未发现可选择设备</string>
     <string name="lan_block_cached">网络不可用，显示上次读取结果</string>
+    <string name="title_network_connection">网络连接</string>
+    <string name="ethernet_subtitle">查看连接状态，管理盒子记住的 Wi-Fi。</string>
+    <string name="ethernet_label_wifi">当前 Wi-Fi</string>
+    <string name="ethernet_label_device_ip">设备地址</string>
+    <string name="ethernet_label_wired">有线网络</string>
+    <string name="ethernet_value_dash">--</string>
+    <string name="ethernet_wifi_none">尚未连接</string>
+    <string name="ethernet_wifi_connected_hint">连接正常 · 重启后自动连接已保存网络</string>
+    <string name="ethernet_wifi_disconnected_hint">选择下方网络进行连接</string>
+    <string name="ethernet_wired_only_hint">以太网已连接</string>
+    <string name="ethernet_wired_connected">已连接</string>
+    <string name="ethernet_wired_disconnected">未连接</string>
+    <string name="ethernet_wired_hint_ip">有线网络已连接</string>
+    <string name="ethernet_wired_hint_idle">Wi-Fi 与有线可同时使用</string>
+    <string name="ethernet_internet_full">互联网可用</string>
+    <string name="ethernet_internet_limited">已连接 · 暂无互联网</string>
+    <string name="ethernet_internet_portal">网络需要登录认证</string>
+    <string name="ethernet_internet_none">互联网未连接</string>
+    <string name="ethernet_internet_unknown">互联网状态检测中</string>
+    <string name="ethernet_refresh">刷新状态</string>
+    <string name="ethernet_entry">有线网络详情</string>
+    <string name="title_ethernet">网络连接详情</string>
 </resources>

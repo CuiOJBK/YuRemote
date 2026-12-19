@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.3`，`versionCode = 213` |
+| 版本 | `versionName = 2.1.4`，`versionCode = 214` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,20 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.4 有线网络详情页（2.1.4 / 214）
+
+在 Wi-Fi 配置模块新增「有线网络详情」入口（`activity_wifi.xml` 扫描按钮上方），点击进入 `EthernetActivity`，布局与字段对齐网页端「网络连接」卡片：
+
+- 标题「网络连接」，副标题「查看连接状态，管理盒子记住的 Wi-Fi。」
+- 当前 Wi-Fi：`connected.ssid`；说明「连接正常 · 重启后自动连接已保存网络」（未连接显示「尚未连接」/ 有线在线时「以太网已连接」）
+- 设备地址：`connected.ip4`，空则回退 `ethernet_ip4`；说明按 `internet` 映射（full→互联网可用、limited→已连接 · 暂无互联网、portal→网络需要登录认证、none→互联网未连接）
+- 有线网络：`ethernet_connected` 决定「已连接/未连接」徽标（绿色/灰色）与主值 `ethernet_ip4`；无 IP 时提示「Wi-Fi 与有线可同时使用」
+- 刷新按钮重新拉取 `GET /api/network/wifi`；返回键与左上角返回都回到 `WifiActivity`
+
+数据源复用 `ApiClient.wifiState()`，未新增接口。Manifest 注册 `EthernetActivity`（parentActivityName=WifiActivity），根 `proguard-rules.pro` 补 `-keep class com.yu.remote.EthernetActivity { *; }`（否则 R8 混淆类名，启动报 ActivityNotFound）。
+
+真机验证：Wi-Fi 页显示「有线网络详情」；进入后 7 个字段全部正确（Redmi_0E7B中继 / 192.168.3.144 / 互联网可用 / 已连接 / 192.168.3.240）；返回键回到 WifiActivity；无崩溃。
 
 ## 2.3 黑名单展示对齐网页端（2.1.3 / 213）
 
