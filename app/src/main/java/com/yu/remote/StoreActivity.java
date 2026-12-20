@@ -14,9 +14,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.HorizontalScrollView;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,6 +53,8 @@ public class StoreActivity extends Activity {
     private TextView retryButton;
     private LinearLayout listView;
     private LinearLayout filterBox;
+    private Spinner categorySpinner;
+    private Spinner formatSpinner;
 
     /** 商店内所有可导入的模型条目（按仓库内模型文件生成）。 */
     private final List<StoreItem> items = new ArrayList<StoreItem>();
@@ -114,6 +118,34 @@ public class StoreActivity extends Activity {
         retryButton = (TextView) findViewById(R.id.storeRetry);
         listView = (LinearLayout) findViewById(R.id.storeList);
         filterBox = (LinearLayout) findViewById(R.id.storeFilterBox);
+        categorySpinner = (Spinner) findViewById(R.id.storeCategorySpinner);
+        formatSpinner = (Spinner) findViewById(R.id.storeFormatSpinner);
+        AdapterView.OnItemSelectedListener filterListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                String picked = position == 0 ? null
+                        : String.valueOf(parent.getItemAtPosition(position));
+                if (parent == categorySpinner) {
+                    if (picked == null ? filterCategory == null : picked.equals(filterCategory)) {
+                        return;
+                    }
+                    filterCategory = picked;
+                } else {
+                    if (picked == null ? filterFormat == null : picked.equals(filterFormat)) {
+                        return;
+                    }
+                    filterFormat = picked;
+                }
+                render();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+                // 无选中项时维持当前筛选状态
+            }
+        };
+        categorySpinner.setOnItemSelectedListener(filterListener);
+        formatSpinner.setOnItemSelectedListener(filterListener);
 
         findViewById(R.id.storeBack).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -383,13 +415,13 @@ public class StoreActivity extends Activity {
         return "其他";
     }
 
-    // ------------------------------------------------------------ 筛选（基于现有模型属性：分类 / 格式）
+    // ------------------------------------------------------------ 筛选（基于现有模型属性：分类 / 格式，下拉选择框）
 
+    /** 用现有「分类」「格式」选项填充两个下拉框；默认选中「全部」。 */
     private void buildFilters() {
-        if (filterBox == null) {
+        if (filterBox == null || categorySpinner == null || formatSpinner == null) {
             return;
         }
-        filterBox.removeAllViews();
         if (items.isEmpty()) {
             filterBox.setVisibility(View.GONE);
             return;
@@ -405,77 +437,31 @@ public class StoreActivity extends Activity {
                 formats.add(fmt);
             }
         }
-        filterBox.addView(buildFilterRow(getString(R.string.store_filter_category), categories, true));
-        filterBox.addView(buildFilterRow(getString(R.string.store_filter_format), formats, false));
+        filterCategory = setupSpinner(categorySpinner, categories, filterCategory);
+        filterFormat = setupSpinner(formatSpinner, formats, filterFormat);
         filterBox.setVisibility(View.VISIBLE);
     }
 
-    private View buildFilterRow(String label, List<String> values, final boolean byCategory) {
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(4), 0, dp(4));
-
-        TextView labelView = new TextView(this);
-        labelView.setText(label);
-        labelView.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
-        labelView.setTextSize(11f);
-        labelView.setPadding(0, 0, dp(6), 0);
-        row.addView(labelView);
-
-        boolean allSelected = byCategory ? filterCategory == null : filterFormat == null;
-        row.addView(buildChip(getString(R.string.store_filter_all), allSelected,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        if (byCategory) {
-                            filterCategory = null;
-                        } else {
-                            filterFormat = null;
-                        }
-                        onFilterChanged();
-                    }
-                }));
-        for (final String value : values) {
-            boolean selected = byCategory ? value.equals(filterCategory) : value.equals(filterFormat);
-            row.addView(buildChip(value, selected, new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (byCategory) {
-                        filterCategory = value;
-                    } else {
-                        filterFormat = value;
-                    }
-                    onFilterChanged();
-                }
-            }));
+    /** 选项 = 「全部」+ 现有选项值；当前筛选值失效时回到「全部」（null）。 */
+    private String setupSpinner(Spinner spinner, List<String> values, String current) {
+        List<String> labels = new ArrayList<String>();
+        labels.add(getString(R.string.store_filter_all));
+        labels.addAll(values);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
+                R.layout.item_store_spinner, labels);
+        adapter.setDropDownViewResource(R.layout.item_store_spinner_dropdown);
+        spinner.setAdapter(adapter);
+        int pos = 0;
+        if (current != null) {
+            int idx = labels.indexOf(current);
+            if (idx >= 0) {
+                pos = idx;
+            } else {
+                current = null;
+            }
         }
-        scroll.addView(row);
-        return scroll;
-    }
-
-    private TextView buildChip(String text, boolean selected, View.OnClickListener listener) {
-        TextView chip = new TextView(this);
-        chip.setText(text);
-        chip.setTextSize(12f);
-        chip.setPadding(dp(10), dp(5), dp(10), dp(5));
-        chip.setBackgroundResource(selected
-                ? R.drawable.bg_quick_slot_current : R.drawable.bg_button_ghost);
-        chip.setTextColor(ThemeKit.color(this, selected ? R.attr.yu_accent : R.attr.yu_text_secondary));
-        chip.setClickable(true);
-        chip.setOnClickListener(listener);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMarginEnd(dp(6));
-        chip.setLayoutParams(params);
-        return chip;
-    }
-
-    private void onFilterChanged() {
-        buildFilters();
-        render();
+        spinner.setSelection(pos);
+        return current;
     }
 
     private View buildItemView(final StoreItem item) {

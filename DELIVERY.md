@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.8`，`versionCode = 218` |
+| 版本 | `versionName = 2.1.9`，`versionCode = 219` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,16 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.9 模型商店筛选改为下拉选择框（2.1.9 / 219）
+
+按用户要求把筛选控件由 chip 横排改为原生 `Spinner` 下拉框：
+
+- 布局：`activity_store.xml` 的 `storeFilterBox` 内改为两行「分类」「格式」标签 + `storeCategorySpinner` / `storeFormatSpinner`（`spinnerMode="dropdown"`、`bg_input` 背景、可聚焦），新增 `item_store_spinner.xml` / `item_store_spinner_dropdown.xml` 保持主题色一致。
+- 选项与规则不变：分类 = 「全部」+ 各分类（由 items 动态生成去重）；格式 = 「全部」+ 各格式（ONNX/RKNN/HEF 等）；默认选中「全部」（filter 为 null）；两维度组合筛选规则不变；选「全部」即清空该维度（重置）。
+- StoreActivity：`buildFilters()` / `setupSpinner()` 填充适配器，`AdapterView.OnItemSelectedListener` 在选中项变化时更新 `filterCategory` / `filterFormat` 并 `render()`；筛选值失效时回到「全部」；选中项由 Spinner 自身同步显示。
+- 兼容键盘：原生 Spinner 可 Tab 聚焦（storeBack → storeCategorySpinner → storeFormatSpinner），DPAD_CENTER 展开下拉、DPAD_UP/DOWN + DPAD_CENTER 选择。
+- 真机验证（NX629J）：商店显示 19 个模型 6 个分类（仓库实时数据）；分类下拉选项 = 全部/Air6s 模型/Apex 英雄/GTA5 多人联机平台/七日世界/三角洲行动/失控进化；选「Apex 英雄」→ 列表 1 条、摘要「筛选结果 1 / 19 个模型」、下拉框显示「Apex 英雄」；格式下拉选项 = 全部/ONNX/RKNN，选 ONNX 组合筛选仍为 1 条；两项恢复「全部」→ 摘要回到「共 19 个可导入模型 · 6 个分类」；键盘 Tab 聚焦→DPAD 打开→选择 ONNX（16/19）→DPAD 复位到全部成功；无崩溃。
 
 ## 2.8 移除模型商店来源信息（2.1.8 / 218）
 
