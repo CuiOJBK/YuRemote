@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.7`，`versionCode = 217` |
+| 版本 | `versionName = 2.1.8`，`versionCode = 218` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,10 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.8 移除模型商店来源信息（2.1.8 / 218）
+
+按用户要求删除模型商店页顶部「来源：魔搭 ModelScope · C995411602/yu_models_yolo_onnx」字幕（`activity_store.xml` 的 subtitle TextView 与 `strings_text.xml` 的 `store_subtitle` 字符串）。红色备注「模型来源于互联网是否能用需自测」、筛选、列表与转换动画均保留。真机验证：商店页不再显示来源行，备注与筛选正常，无崩溃。
 
 ## 2.7 模型商店界面与交互优化（2.1.7 / 217）
 

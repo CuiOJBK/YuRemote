@@ -39,14 +39,6 @@
         </LinearLayout>
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/store_subtitle"
-            android:textColor="?attr/yu_text_secondary"
-            android:textSize="12sp" />
-
-        <TextView
             android:id="@+id/storeWarning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

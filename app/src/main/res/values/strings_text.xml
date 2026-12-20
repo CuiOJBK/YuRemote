@@ -186,7 +186,6 @@
     <string name="ethernet_wired_hint_ip">有线网络已连接</string>
     <string name="ethernet_wired_hint_idle">Wi-Fi 与有线可同时使用</string>
     <string name="title_model_store">模型商店</string>
-    <string name="store_subtitle">来源：魔搭 ModelScope · C995411602/yu_models_yolo_onnx</string>
     <string name="store_connecting">正在校验设备连接…</string>
     <string name="store_not_connected">未连接 YU 系统后台，无法打开模型商店：%1$s</string>
     <string name="store_retry">重试</string>
