@@ -47,6 +47,22 @@
             android:textSize="12sp" />
 
         <TextView
+            android:id="@+id/storeWarning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_badge_fail"
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp"
+            android:text="@string/store_source_warning"
+            android:textColor="?attr/yu_danger"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/storeStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -66,6 +82,14 @@
             android:text="@string/store_retry"
             android:textColor="?attr/yu_accent"
             android:textSize="14sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/storeFilterBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
             android:visibility="gone" />
 
         <LinearLayout

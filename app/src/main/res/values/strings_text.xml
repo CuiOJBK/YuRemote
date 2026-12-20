@@ -217,4 +217,21 @@
     <string name="store_busy_importing">正在导入模型，请稍候</string>
     <string name="store_has_labels">含类别文件 %1$s</string>
     <string name="store_no_labels">无类别文件</string>
+    <string name="subtitle_model_store">魔搭 ModelScope · 下载并导入模型</string>
+    <string name="store_source_warning">模型来源于互联网是否能用需自测</string>
+    <string name="store_filter_all">全部</string>
+    <string name="store_filter_category">分类</string>
+    <string name="store_filter_format">格式</string>
+    <string name="store_filter_empty">没有符合筛选条件的模型</string>
+    <string name="store_filtered_summary">筛选结果 %1$d / %2$d 个模型</string>
+    <string name="conv_eyebrow">模型转换</string>
+    <string name="conv_title_running">正在转换模型</string>
+    <string name="conv_phase_pausing">正在暂停推理</string>
+    <string name="conv_phase_preparing">正在准备模型</string>
+    <string name="conv_phase_converting">正在转换模型</string>
+    <string name="conv_phase_importing">正在校验并导入</string>
+    <string name="conv_phase_complete">已完成</string>
+    <string name="conv_phase_failed">转换未完成</string>
+    <string name="conv_elapsed">已用 %1$s</string>
+    <string name="conv_hint">推理已暂停。请保持设备在线，转换完成后会自动关闭。</string>
 </resources>

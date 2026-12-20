@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.6`，`versionCode = 216` |
+| 版本 | `versionName = 2.1.7`，`versionCode = 217` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,14 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.7 模型商店界面与交互优化（2.1.7 / 217）
+
+- 入口迁移：删除「切换模型」弹窗内的模型商店按钮（`pickerStoreButton`）及空模型分支的商店入口；首页新增「模型商店」入口（`modelStoreEntryButton`，位于设备管理入口上方），点击仍走 `openModelStore()`：先 `GET /api/state` 校验 YU 系统后台连接，失败提示且不进入。
+- 红色备注：商店页标题下新增醒目红字备注「模型来源于互联网是否能用需自测」（`store_source_warning`，`yu_danger` 红色 + `bg_badge_fail` 背景）。
+- 列表筛选：商店页新增筛选区（`storeFilterBox`），按现有属性动态生成「分类」（全部 + 各分类）与「格式」（全部 + ONNX/RKNN/HEF）两组筛选 chip，选中态使用 `bg_quick_slot_current` 高亮与现有风格一致；筛选即时重绘列表，摘要显示「筛选结果 x / N 个模型」，无结果显示「没有符合筛选条件的模型」。
+- 转换动画：仅当导入 ONNX（需要设备 ONNX → RKNN 转换）时，上传到 100% 后弹出 `dialog_model_conversion`：旋转 ProgressBar、模型转换、正在转换模型、文件名、当前阶段、已用 mm:ss、横向条、提示；每秒轮询 `GET /api/models/conversion` 更新阶段/文件名/已用时间；转换完成（导入成功/失败）自动关闭弹窗并恢复列表状态；RKNN/HEF 不展示。
+- 真机验证（NX629J）：首页可见模型商店入口、切换模型弹窗无模型商店按钮；商店页红色备注与筛选 chip 显示正常；点「Apex 英雄」筛选得 1/2 个模型、复位全部恢复 2 个；导入 Capoo ONNX 时转换动画正常弹出并计时（约 5 分 20 秒转换完成），完成后弹窗自动关闭、条目显示「导入成功，已删除已下载的模型文件」且按钮回到「下载」，设备模型 13→14（新增 `失控进化_Capoo-rust-v26s-640(1).rknn`，分组「失控进化」）；无崩溃。
 
 ## 2.6 模型商店（2.1.6 / 216）
 

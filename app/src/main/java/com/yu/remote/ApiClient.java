@@ -420,6 +420,11 @@ public final class ApiClient {
         return request("DELETE", "/api/system/lan-blocklist");
     }
 
+    /** 读取设备端模型转换进度（导入 ONNX 时用于展示转换动画）。 */
+    public JSONObject modelConversion() throws ApiException {
+        return request("GET", "/api/models/conversion");
+    }
+
     // ------------------------------------------------------------ 模型导入（multipart/form-data）
 
     /**

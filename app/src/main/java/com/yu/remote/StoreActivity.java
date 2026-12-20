@@ -2,14 +2,19 @@ package com.yu.remote;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -45,6 +50,7 @@ public class StoreActivity extends Activity {
     private TextView statusView;
     private TextView retryButton;
     private LinearLayout listView;
+    private LinearLayout filterBox;
 
     /** 商店内所有可导入的模型条目（按仓库内模型文件生成）。 */
     private final List<StoreItem> items = new ArrayList<StoreItem>();
@@ -56,6 +62,19 @@ public class StoreActivity extends Activity {
     private boolean destroyed;
     private StoreItem downloadingItem;
     private Thread downloadThread;
+
+    /** 列表筛选：null 表示「全部」。 */
+    private String filterCategory;
+    private String filterFormat;
+
+    /** ONNX 导入时的转换动画弹窗与轮询。 */
+    private Dialog conversionDialog;
+    private TextView convTitleView;
+    private TextView convPhaseView;
+    private TextView convElapsedView;
+    private TextView convNameView;
+    private long convStartedAt;
+    private boolean convPolling;
 
     private static final int STATE_IDLE = 0;
     private static final int STATE_DOWNLOADING = 1;
@@ -94,6 +113,7 @@ public class StoreActivity extends Activity {
         statusView = (TextView) findViewById(R.id.storeStatus);
         retryButton = (TextView) findViewById(R.id.storeRetry);
         listView = (LinearLayout) findViewById(R.id.storeList);
+        filterBox = (LinearLayout) findViewById(R.id.storeFilterBox);
 
         findViewById(R.id.storeBack).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -114,6 +134,7 @@ public class StoreActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        dismissConversionDialog();
         main.removeCallbacksAndMessages(null);
         if (downloadThread != null) {
             downloadThread.interrupt();
@@ -189,6 +210,7 @@ public class StoreActivity extends Activity {
                                 return;
                             }
                             buildItems(files);
+                            buildFilters();
                             render();
                         }
                     });
@@ -280,12 +302,27 @@ public class StoreActivity extends Activity {
     private void render() {
         listView.removeAllViews();
         if (items.isEmpty()) {
+            if (filterBox != null) {
+                filterBox.setVisibility(View.GONE);
+            }
             statusView.setText(getString(R.string.store_empty));
             listView.setVisibility(View.GONE);
             return;
         }
+        List<StoreItem> shown = filteredItems();
+        if (shown.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.store_filter_empty);
+            empty.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+            empty.setTextSize(13f);
+            empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+            listView.addView(empty);
+            updateSummaryText();
+            listView.setVisibility(View.VISIBLE);
+            return;
+        }
         Map<String, List<StoreItem>> groups = new LinkedHashMap<String, List<StoreItem>>();
-        for (StoreItem item : items) {
+        for (StoreItem item : shown) {
             List<StoreItem> list = groups.get(item.category);
             if (list == null) {
                 list = new ArrayList<StoreItem>();
@@ -304,9 +341,141 @@ public class StoreActivity extends Activity {
                 listView.addView(buildItemView(item));
             }
         }
-        statusView.setText(getString(R.string.store_summary, items.size(), groups.size()));
+        updateSummaryText();
         listView.setVisibility(View.VISIBLE);
         refreshActionButtons();
+    }
+
+    private void updateSummaryText() {
+        if (filterCategory == null && filterFormat == null) {
+            statusView.setText(getString(R.string.store_summary, items.size(), countCategories()));
+        } else {
+            statusView.setText(getString(R.string.store_filtered_summary,
+                    filteredItems().size(), items.size()));
+        }
+    }
+
+    private List<StoreItem> filteredItems() {
+        List<StoreItem> out = new ArrayList<StoreItem>();
+        for (StoreItem item : items) {
+            if (filterCategory != null && !filterCategory.equals(item.category)) {
+                continue;
+            }
+            if (filterFormat != null && !filterFormat.equals(formatOf(item.fileName))) {
+                continue;
+            }
+            out.add(item);
+        }
+        return out;
+    }
+
+    private static String formatOf(String fileName) {
+        String lower = fileName.toLowerCase(Locale.US);
+        if (lower.endsWith(".rknn")) {
+            return "RKNN";
+        }
+        if (lower.endsWith(".onnx")) {
+            return "ONNX";
+        }
+        if (lower.endsWith(".hef")) {
+            return "HEF";
+        }
+        return "其他";
+    }
+
+    // ------------------------------------------------------------ 筛选（基于现有模型属性：分类 / 格式）
+
+    private void buildFilters() {
+        if (filterBox == null) {
+            return;
+        }
+        filterBox.removeAllViews();
+        if (items.isEmpty()) {
+            filterBox.setVisibility(View.GONE);
+            return;
+        }
+        List<String> categories = new ArrayList<String>();
+        List<String> formats = new ArrayList<String>();
+        for (StoreItem item : items) {
+            if (!categories.contains(item.category)) {
+                categories.add(item.category);
+            }
+            String fmt = formatOf(item.fileName);
+            if (!formats.contains(fmt)) {
+                formats.add(fmt);
+            }
+        }
+        filterBox.addView(buildFilterRow(getString(R.string.store_filter_category), categories, true));
+        filterBox.addView(buildFilterRow(getString(R.string.store_filter_format), formats, false));
+        filterBox.setVisibility(View.VISIBLE);
+    }
+
+    private View buildFilterRow(String label, List<String> values, final boolean byCategory) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+
+        TextView labelView = new TextView(this);
+        labelView.setText(label);
+        labelView.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+        labelView.setTextSize(11f);
+        labelView.setPadding(0, 0, dp(6), 0);
+        row.addView(labelView);
+
+        boolean allSelected = byCategory ? filterCategory == null : filterFormat == null;
+        row.addView(buildChip(getString(R.string.store_filter_all), allSelected,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (byCategory) {
+                            filterCategory = null;
+                        } else {
+                            filterFormat = null;
+                        }
+                        onFilterChanged();
+                    }
+                }));
+        for (final String value : values) {
+            boolean selected = byCategory ? value.equals(filterCategory) : value.equals(filterFormat);
+            row.addView(buildChip(value, selected, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (byCategory) {
+                        filterCategory = value;
+                    } else {
+                        filterFormat = value;
+                    }
+                    onFilterChanged();
+                }
+            }));
+        }
+        scroll.addView(row);
+        return scroll;
+    }
+
+    private TextView buildChip(String text, boolean selected, View.OnClickListener listener) {
+        TextView chip = new TextView(this);
+        chip.setText(text);
+        chip.setTextSize(12f);
+        chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+        chip.setBackgroundResource(selected
+                ? R.drawable.bg_quick_slot_current : R.drawable.bg_button_ghost);
+        chip.setTextColor(ThemeKit.color(this, selected ? R.attr.yu_accent : R.attr.yu_text_secondary));
+        chip.setClickable(true);
+        chip.setOnClickListener(listener);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMarginEnd(dp(6));
+        chip.setLayoutParams(params);
+        return chip;
+    }
+
+    private void onFilterChanged() {
+        buildFilters();
+        render();
     }
 
     private View buildItemView(final StoreItem item) {
@@ -574,13 +743,17 @@ public class StoreActivity extends Activity {
         item.progressBar.setProgress(0);
         item.stateText.setText(R.string.store_checking_device);
         refreshActionButtons();
+        final String modelType = modelTypeOf(item.fileName);
+        // 仅 ONNX 导入需要设备做 ONNX → RKNN 格式转换，其它格式不展示转换动画
+        final boolean needsConversion = "onnx".equalsIgnoreCase(modelType);
+        final boolean[] conversionShown = new boolean[]{false};
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     stopIfRunning();
                     final int[] lastPct = new int[]{-1};
-                    client.importModel(item.localModel, modelTypeOf(item.fileName), item.category,
+                    client.importModel(item.localModel, modelType, item.category,
                             item.localLabels, new ApiClient.Progress() {
                                 @Override
                                 public void onProgress(long done, long total) {
@@ -598,6 +771,11 @@ public class StoreActivity extends Activity {
                                             item.progressBar.setProgress(pct);
                                             item.stateText.setText(getString(
                                                     R.string.store_importing_fmt, pct));
+                                            if (needsConversion && pct >= 100 && !conversionShown[0]) {
+                                                conversionShown[0] = true;
+                                                item.stateText.setText(R.string.conv_phase_converting);
+                                                showConversionDialog(item);
+                                            }
                                         }
                                     });
                                 }
@@ -668,6 +846,7 @@ public class StoreActivity extends Activity {
 
     private void onImportSuccess(StoreItem item) {
         importing = false;
+        dismissConversionDialog();
         if (destroyed) {
             return;
         }
@@ -679,12 +858,12 @@ public class StoreActivity extends Activity {
         item.stateText.setText(R.string.store_import_success);
         refreshActionButtons();
         toast(getString(R.string.store_import_success));
-        statusView.setText(getString(R.string.store_summary, items.size(),
-                countCategories()));
+        updateSummaryText();
     }
 
     private void onImportFailure(StoreItem item, String message) {
         importing = false;
+        dismissConversionDialog();
         if (destroyed) {
             return;
         }
@@ -693,8 +872,123 @@ public class StoreActivity extends Activity {
         item.stateText.setText(getString(R.string.store_import_failed, message));
         refreshActionButtons();
         toast(getString(R.string.store_import_failed, message));
-        statusView.setText(getString(R.string.store_summary, items.size(),
-                countCategories()));
+        updateSummaryText();
+    }
+
+    // ------------------------------------------------------------ 模型转换动画（仅 ONNX 导入时）
+
+    private void showConversionDialog(final StoreItem item) {
+        if (destroyed || conversionDialog != null) {
+            return;
+        }
+        convStartedAt = System.currentTimeMillis();
+        conversionDialog = new Dialog(this);
+        conversionDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_model_conversion, null);
+        conversionDialog.setContentView(content);
+        conversionDialog.setCancelable(false);
+        conversionDialog.setCanceledOnTouchOutside(false);
+        convTitleView = (TextView) content.findViewById(R.id.convTitle);
+        convPhaseView = (TextView) content.findViewById(R.id.convPhase);
+        convElapsedView = (TextView) content.findViewById(R.id.convElapsed);
+        convNameView = (TextView) content.findViewById(R.id.convName);
+        convNameView.setText(item.fileName);
+        convElapsedView.setText(getString(R.string.conv_elapsed, "0:00"));
+        conversionDialog.show();
+        Window window = conversionDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.dimAmount = 0.68f;
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setAttributes(params);
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+            window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+        convPolling = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (convPolling && !destroyed) {
+                    JSONObject data = null;
+                    try {
+                        data = client.modelConversion();
+                    } catch (Exception ignored) {
+                        // 转换状态查询失败时仍按本地计时刷新已用时间
+                    }
+                    final JSONObject snapshot = data;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            applyConversionStatus(snapshot);
+                        }
+                    });
+                    try {
+                        Thread.sleep(1000L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        }, "store-conv-poll").start();
+    }
+
+    private void applyConversionStatus(JSONObject data) {
+        if (destroyed || conversionDialog == null) {
+            return;
+        }
+        if (data != null) {
+            String label = phaseLabel(data.optString("phase", ""));
+            if (label != null) {
+                convTitleView.setText(label);
+                convPhaseView.setText(label);
+            }
+            String fileName = data.optString("file_name", "");
+            if (!fileName.isEmpty()) {
+                convNameView.setText(fileName);
+            }
+        }
+        long elapsed = Math.max(0, (System.currentTimeMillis() - convStartedAt) / 1000L);
+        convElapsedView.setText(getString(R.string.conv_elapsed,
+                String.format(Locale.US, "%d:%02d", elapsed / 60, elapsed % 60)));
+    }
+
+    private String phaseLabel(String phase) {
+        if ("pausing".equals(phase)) {
+            return getString(R.string.conv_phase_pausing);
+        }
+        if ("preparing".equals(phase)) {
+            return getString(R.string.conv_phase_preparing);
+        }
+        if ("converting".equals(phase)) {
+            return getString(R.string.conv_phase_converting);
+        }
+        if ("importing".equals(phase)) {
+            return getString(R.string.conv_phase_importing);
+        }
+        if ("complete".equals(phase)) {
+            return getString(R.string.conv_phase_complete);
+        }
+        if ("failed".equals(phase)) {
+            return getString(R.string.conv_phase_failed);
+        }
+        return null;
+    }
+
+    private void dismissConversionDialog() {
+        convPolling = false;
+        if (conversionDialog != null) {
+            try {
+                conversionDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            conversionDialog = null;
+        }
+        convTitleView = null;
+        convPhaseView = null;
+        convElapsedView = null;
+        convNameView = null;
     }
 
     private int countCategories() {

@@ -295,6 +295,13 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(MainActivity.this, DeviceActivity.class));
             }
         });
+        findViewById(R.id.modelStoreEntryButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideKeyboard();
+                openModelStore();
+            }
+        });
         connectionStrip = findViewById(R.id.connectionStrip);
         connectionDot = findViewById(R.id.connectionDot);
         connectionLabel = (TextView) findViewById(R.id.connectionLabel);
@@ -818,17 +825,7 @@ public class MainActivity extends Activity {
         org.json.JSONArray models = payload.optJSONArray("models");
         if (models == null || models.length() == 0) {
             quickConfigSlot = null;
-            new AlertDialog.Builder(this)
-                    .setTitle("设备上没有可用模型")
-                    .setMessage("可以到模型商店下载并导入模型。")
-                    .setNegativeButton(R.string.action_cancel, null)
-                    .setPositiveButton(R.string.title_model_store, new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialog, int which) {
-                            openModelStore();
-                        }
-                    })
-                    .show();
+            toast("设备上没有可用模型");
             return;
         }
 
@@ -918,14 +915,6 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 dialog.dismiss();
-            }
-        });
-
-        content.findViewById(R.id.pickerStoreButton).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                openModelStore();
             }
         });
 
