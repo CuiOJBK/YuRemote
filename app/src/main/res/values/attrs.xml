@@ -20,7 +20,7 @@
     <attr name="yu_ok" format="color" />
     <attr name="yu_warn" format="color" />
     <attr name="yu_danger" format="color" />
-    <!-- 模型商店「导入」按钮可用态蓝色 -->
+    <!-- 模型仓库「导入」按钮可用态蓝色 -->
     <attr name="yu_action_blue" format="color" />
 
     <!-- 主按钮（启动/停止）文字 -->

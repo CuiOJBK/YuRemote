@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.14`，`versionCode = 224` |
+| 版本 | `versionName = 3.0.0`，`versionCode = 300` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -320,7 +320,14 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
 
-## 2.14 模型商店改为目录层级浏览（2.1.14 / 224）
+## 3.0 更名「模型仓库」、版本 3.0.0 与「最终版」APK 命名（3.0.0 / 300）
+
+- 文案统一：应用内所有「模型商店」相关文案 / 标题 / 入口名称改为「模型仓库」——`title_model_store` =「模型仓库」（首页入口与页面标题共用）、`store_not_connected` =「未连接 YU 系统后台，无法打开模型仓库：%1$s」、`MainActivity` 连接校验失败弹窗标题「无法打开模型仓库」；`app/src/main` 下中文「商店」字样已全部替换为「仓库」（无残留）。
+- 版本号：`app/build.gradle` `versionName = 3.0.0`，`versionCode` 由脚本自动推导为 `300`；首页顶栏品牌标题下新增版本展示 `appVersionText`（`app_version` 字符串 =「v3.0.0」）。
+- 编译产物命名：`scripts/build_apk.sh` 签名后把 `build/YuRemote.apk` 重命名为 `build/YuRemote-最终版.apk`（先 ASCII 名签名再 mv，避免 bat 处理中文路径）；交付副本同步为 `YuRemote-v1-最终版.apk`、桌面 `YUv2 Hub-最终版.apk`（README/交付包相关引用同步更新）。
+- 真机验证（NX629J，3.0.0/300）：首页显示 `YUv2 Hub` / `v3.0.0` 与入口「模型仓库 / 下载并导入模型」，无「模型商店」；进入页面标题「模型仓库」、目录层级浏览正常；无崩溃。aapt2 确认 APK `versionName=3.0.0` `versionCode=300`、资源 `title_model_store=模型仓库` `store_not_connected` 含「无法打开模型仓库」`app_version=v3.0.0`。
+
+## 2.14 模型仓库改为目录层级浏览（2.1.14 / 224）
 
 - 展示逻辑：由「平铺全部模型 + 分类筛选」改为按仓库真实目录树逐级浏览：`DirNode` 目录树（`buildTree` / `ensureDir`）按模型 `Path` 建树；`render()` 只渲染当前目录内容：先「文件夹」入口行（`buildFolderRow`：文件夹名 + 模型数 + ›），再「模型」卡片（`buildItemView`，沿用下载弹窗/进度/导入逻辑）；根层级不再展开全部模型。
 - 导航：进入文件夹 → `currentDir=dir; render(); scrollTo(0,0)`；新增页内路径栏 `storePathBar`（「‹ 返回上一级」按钮 `storeUpButton` + 「当前：相对路径」`storePathText`，非根层级显示）；`goUp()` 返回上级；标题栏 `storeBack` 与系统返回键 `onBackPressed()` 在目录内先返回上一级、根层级才退出商店。

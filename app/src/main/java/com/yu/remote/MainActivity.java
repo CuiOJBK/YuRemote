@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
     private static final int LOG_MAX_LINES = 40;
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    /** 模型商店打开前的连接校验进行中，避免重复点击触发多次校验。 */
+    /** 模型仓库打开前的连接校验进行中，避免重复点击触发多次校验。 */
     private boolean storeChecking;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     /** 网络请求用独立线程池，避免和轻量本地任务互相堵。 */
@@ -213,7 +213,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         ThemeKit.applyWindow(this);
 
-        // 每次打开 APP：清理上次异常退出遗留的模型商店未删除下载文件（含 .part 半成品）
+        // 每次打开 APP：清理上次异常退出遗留的模型仓库未删除下载文件（含 .part 半成品）
         ModelScopeStore.cleanupLocalFiles(new File(getCacheDir(), "store"));
 
         MdnsResolver.acquire(this);
@@ -780,8 +780,8 @@ public class MainActivity extends Activity {
 
     /** 模型选择弹窗：按游戏名分组，只显示模型名。 */
     /**
-     * 打开模型商店前先校验是否已连接 YU 系统后台（GET /api/state）：
-     * 校验失败则不进入商店并弹窗提示用户；校验通过才启动 StoreActivity。
+     * 打开模型仓库前先校验是否已连接 YU 系统后台（GET /api/state）：
+     * 校验失败则不进入仓库并弹窗提示用户；校验通过才启动 StoreActivity。
      */
     private void openModelStore() {
         if (storeChecking) {
@@ -808,7 +808,7 @@ public class MainActivity extends Activity {
                         public void run() {
                             storeChecking = false;
                             new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("无法打开模型商店")
+                                    .setTitle("无法打开模型仓库")
                                     .setMessage("未连接 YU 系统后台：" + e.getMessage())
                                     .setPositiveButton(R.string.action_confirm_done, null)
                                     .show();

@@ -17,7 +17,7 @@ import java.security.MessageDigest;
 import java.util.Locale;
 
 /**
- * 魔搭 ModelScope 公开模型仓库客户端（模型商店数据源）。
+ * 魔搭 ModelScope 公开模型仓库客户端（模型仓库数据源）。
  *
  * 只使用公开接口，不携带登录态：
  *   - 文件列表：GET /api/v1/models/{repoId}/repo/files?Revision=master&Recursive=true
@@ -25,7 +25,7 @@ import java.util.Locale;
  */
 final class ModelScopeStore {
 
-    /** 商店仓库：CuiOJBK 之外由用户账号创建；分类目录见仓库内文件夹。 */
+    /** 仓库仓库：CuiOJBK 之外由用户账号创建；分类目录见仓库内文件夹。 */
     static final String REPO_ID = "C995411602/yu_models_yolo_onnx";
     static final String REVISION = "master";
 
@@ -106,7 +106,7 @@ final class ModelScopeStore {
 
     /**
      * 清理本地下载目录：删除上次异常退出遗留的未删除已下载文件 / .part 半成品 / 历史遗留命名文件。
-     * 调用时机：每次打开 APP 与每次进入模型商店时；目录不存在直接忽略。
+     * 调用时机：每次打开 APP 与每次进入模型仓库时；目录不存在直接忽略。
      */
     static void cleanupLocalFiles(File cacheStoreDir) {
         deleteTree(cacheStoreDir);

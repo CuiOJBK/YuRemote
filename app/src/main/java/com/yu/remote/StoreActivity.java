@@ -36,10 +36,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 模型商店：数据源为魔搭 ModelScope 公开仓库（{@link ModelScopeStore#REPO_ID}）。
+ * 模型仓库：数据源为魔搭 ModelScope 公开仓库（{@link ModelScopeStore#REPO_ID}）。
  *
  * 流程约束：
- * 1. 打开页面先校验 YU 系统后台连接（GET /api/state），未连接或校验失败时不展示商店内容并提示用户；
+ * 1. 打开页面先校验 YU 系统后台连接（GET /api/state），未连接或校验失败时不展示仓库内容并提示用户；
  * 2. 模型下载严格串行：同一时间只下载一个，下载期间其余下载按钮全部禁用并显示进度；
  * 3. 下载完成且 SHA-256 校验通过后按钮变为「导入」；导入成功后删除对应的已下载模型文件。
  */
@@ -60,7 +60,7 @@ public class StoreActivity extends Activity {
     private LinearLayout pathBar;
     private TextView pathText;
 
-    /** 商店内所有可导入的模型条目（按仓库内模型文件生成）。 */
+    /** 仓库内所有可导入的模型条目（按仓库内模型文件生成）。 */
     private final List<StoreItem> items = new ArrayList<StoreItem>();
 
     private boolean verifying;
@@ -143,7 +143,7 @@ public class StoreActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         client = new ApiClient(prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE));
 
-        // 进入模型商店时清理上次异常退出遗留的未删除下载文件（含 .part 半成品）
+        // 进入模型仓库时清理上次异常退出遗留的未删除下载文件（含 .part 半成品）
         ModelScopeStore.cleanupLocalFiles(new File(getCacheDir(), "store"));
 
         statusView = (TextView) findViewById(R.id.storeStatus);
@@ -218,7 +218,7 @@ public class StoreActivity extends Activity {
 
     // ------------------------------------------------------------ 连接校验 + 读取目录
 
-    /** 打开商店前先校验是否已连接 YU 系统后台；失败时不展示商店内容并给出重试。 */
+    /** 打开仓库前先校验是否已连接 YU 系统后台；失败时不展示仓库内容并给出重试。 */
     private void startVerify() {
         if (verifying) {
             return;

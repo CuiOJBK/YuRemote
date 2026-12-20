@@ -9,6 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
+    <string name="app_version">v3.0.0</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>
@@ -185,9 +186,9 @@
     <string name="ethernet_wired_disconnected">未连接</string>
     <string name="ethernet_wired_hint_ip">有线网络已连接</string>
     <string name="ethernet_wired_hint_idle">Wi-Fi 与有线可同时使用</string>
-    <string name="title_model_store">模型商店</string>
+    <string name="title_model_store">模型仓库</string>
     <string name="store_connecting">正在校验设备连接…</string>
-    <string name="store_not_connected">未连接 YU 系统后台，无法打开模型商店：%1$s</string>
+    <string name="store_not_connected">未连接 YU 系统后台，无法打开模型仓库：%1$s</string>
     <string name="store_retry">重试</string>
     <string name="store_loading">正在拉取模型</string>
     <string name="store_load_failed">读取模型列表失败：%1$s</string>

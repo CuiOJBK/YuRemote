@@ -194,6 +194,9 @@ fi
 "$BT/apksigner.bat" sign --ks "$(cygpath -w "$KS")" --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey --out "$OUTW\\YuRemote.apk" "$OUTW\\app-aligned.apk"
 "$BT/apksigner.bat" verify --print-certs "$OUTW\\YuRemote.apk" | head -4
+# 本次编译产物文件名加「最终版」标识（先按 ASCII 名签名再重命名，避免 bat 处理中文路径）
+rm -f "$OUT/YuRemote-最终版.apk"
+mv "$OUT/YuRemote.apk" "$OUT/YuRemote-最终版.apk"
 
-ls -la "$OUT/YuRemote.apk"
-echo "DONE: $OUT/YuRemote.apk"
+ls -la "$OUT/YuRemote-最终版.apk"
+echo "DONE: $OUT/YuRemote-最终版.apk"
