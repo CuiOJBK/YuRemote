@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,6 +19,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -53,8 +55,10 @@ public class StoreActivity extends Activity {
     private TextView retryButton;
     private LinearLayout listView;
     private LinearLayout filterBox;
-    private Spinner categorySpinner;
     private Spinner formatSpinner;
+    private ScrollView storeScroll;
+    private LinearLayout pathBar;
+    private TextView pathText;
 
     /** 商店内所有可导入的模型条目（按仓库内模型文件生成）。 */
     private final List<StoreItem> items = new ArrayList<StoreItem>();
@@ -68,8 +72,11 @@ public class StoreActivity extends Activity {
     private Thread downloadThread;
 
     /** 列表筛选：null 表示「全部」。 */
-    private String filterCategory;
     private String filterFormat;
+
+    /** 目录树：根节点与当前所在目录（根层级只展示子文件夹入口与当前目录内模型）。 */
+    private DirNode rootNode;
+    private DirNode currentDir;
 
     /** ONNX 导入时的转换动画弹窗与轮询。 */
     private Dialog conversionDialog;
@@ -112,6 +119,20 @@ public class StoreActivity extends Activity {
         ProgressBar progressBar;
     }
 
+    /** 仓库目录树节点：name = 文件夹名，path = 相对路径（无首尾斜杠，根为空串）。 */
+    private static final class DirNode {
+        final String name;
+        final String path;
+        DirNode parent;
+        final List<DirNode> dirs = new ArrayList<DirNode>();
+        final List<StoreItem> files = new ArrayList<StoreItem>();
+
+        DirNode(String name, String path) {
+            this.name = name;
+            this.path = path;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         ThemeKit.apply(this);
@@ -129,24 +150,19 @@ public class StoreActivity extends Activity {
         retryButton = (TextView) findViewById(R.id.storeRetry);
         listView = (LinearLayout) findViewById(R.id.storeList);
         filterBox = (LinearLayout) findViewById(R.id.storeFilterBox);
-        categorySpinner = (Spinner) findViewById(R.id.storeCategorySpinner);
         formatSpinner = (Spinner) findViewById(R.id.storeFormatSpinner);
-        AdapterView.OnItemSelectedListener filterListener = new AdapterView.OnItemSelectedListener() {
+        storeScroll = (ScrollView) findViewById(R.id.storeScroll);
+        pathBar = (LinearLayout) findViewById(R.id.storePathBar);
+        pathText = (TextView) findViewById(R.id.storePathText);
+        formatSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 String picked = position == 0 ? null
                         : String.valueOf(parent.getItemAtPosition(position));
-                if (parent == categorySpinner) {
-                    if (picked == null ? filterCategory == null : picked.equals(filterCategory)) {
-                        return;
-                    }
-                    filterCategory = picked;
-                } else {
-                    if (picked == null ? filterFormat == null : picked.equals(filterFormat)) {
-                        return;
-                    }
-                    filterFormat = picked;
+                if (picked == null ? filterFormat == null : picked.equals(filterFormat)) {
+                    return;
                 }
+                filterFormat = picked;
                 render();
             }
 
@@ -154,14 +170,20 @@ public class StoreActivity extends Activity {
             public void onNothingSelected(AdapterView<?> parent) {
                 // 无选中项时维持当前筛选状态
             }
-        };
-        categorySpinner.setOnItemSelectedListener(filterListener);
-        formatSpinner.setOnItemSelectedListener(filterListener);
+        });
+        findViewById(R.id.storeUpButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                goUp();
+            }
+        });
 
         findViewById(R.id.storeBack).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                finish();
+                if (!goUp()) {
+                    finish();
+                }
             }
         });
         retryButton.setOnClickListener(new View.OnClickListener() {
@@ -172,6 +194,14 @@ public class StoreActivity extends Activity {
         });
 
         startVerify();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (goUp()) {
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -359,6 +389,59 @@ public class StoreActivity extends Activity {
             }
             items.add(item);
         }
+        buildTree();
+    }
+
+    /** 按文件 Path 构建目录树（支持任意层级子文件夹）；根节点重置为当前目录。 */
+    private void buildTree() {
+        rootNode = new DirNode("", "");
+        for (StoreItem item : items) {
+            int slash = item.path.lastIndexOf('/');
+            String dir = slash >= 0 ? item.path.substring(0, slash) : "";
+            DirNode node = ensureDir(dir);
+            node.files.add(item);
+        }
+        currentDir = rootNode;
+    }
+
+    private DirNode ensureDir(String dirPath) {
+        if (dirPath == null || dirPath.isEmpty()) {
+            return rootNode;
+        }
+        DirNode node = rootNode;
+        for (String seg : dirPath.split("/")) {
+            if (seg.isEmpty()) {
+                continue;
+            }
+            DirNode child = null;
+            for (DirNode d : node.dirs) {
+                if (d.name.equals(seg)) {
+                    child = d;
+                    break;
+                }
+            }
+            if (child == null) {
+                String childPath = node.path.isEmpty() ? seg : node.path + "/" + seg;
+                child = new DirNode(seg, childPath);
+                child.parent = node;
+                node.dirs.add(child);
+            }
+            node = child;
+        }
+        return node;
+    }
+
+    /** 返回上一级；已在根层级时返回 false。 */
+    private boolean goUp() {
+        if (currentDir == null || currentDir.parent == null) {
+            return false;
+        }
+        currentDir = currentDir.parent;
+        render();
+        if (storeScroll != null) {
+            storeScroll.scrollTo(0, 0);
+        }
+        return true;
     }
 
     private File localFileFor(String repoPath) {
@@ -367,74 +450,198 @@ public class StoreActivity extends Activity {
 
     // ------------------------------------------------------------ 渲染
 
+    // ------------------------------------------------------------ 渲染（按当前目录层级展示）
+
+    private boolean matchesFormat(StoreItem item) {
+        if (filterFormat == null) {
+            return true;
+        }
+        return filterFormat.equals(formatOf(item.fileName));
+    }
+
+    /** 目录下（含任意层级子目录）是否有匹配当前格式筛选的模型。 */
+    private boolean dirMatches(DirNode node) {
+        if (filterFormat == null) {
+            return true;
+        }
+        for (StoreItem item : node.files) {
+            if (matchesFormat(item)) {
+                return true;
+            }
+        }
+        for (DirNode d : node.dirs) {
+            if (dirMatches(d)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int countModels(DirNode node) {
+        int count = 0;
+        for (StoreItem item : node.files) {
+            if (matchesFormat(item)) {
+                count++;
+            }
+        }
+        for (DirNode d : node.dirs) {
+            count += countModels(d);
+        }
+        return count;
+    }
+
     private void render() {
         listView.removeAllViews();
-        if (items.isEmpty()) {
+        if (items.isEmpty() || rootNode == null) {
             if (filterBox != null) {
                 filterBox.setVisibility(View.GONE);
+            }
+            if (pathBar != null) {
+                pathBar.setVisibility(View.GONE);
             }
             statusView.setText(getString(R.string.store_empty));
             listView.setVisibility(View.GONE);
             return;
         }
-        List<StoreItem> shown = filteredItems();
-        if (shown.isEmpty()) {
+        if (currentDir == null) {
+            currentDir = rootNode;
+        }
+        List<DirNode> folders = new ArrayList<DirNode>();
+        for (DirNode dir : currentDir.dirs) {
+            if (dirMatches(dir)) {
+                folders.add(dir);
+            }
+        }
+        List<StoreItem> files = new ArrayList<StoreItem>();
+        for (StoreItem item : currentDir.files) {
+            if (matchesFormat(item)) {
+                files.add(item);
+            }
+        }
+        if (folders.isEmpty() && files.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(R.string.store_filter_empty);
+            empty.setText(filterFormat == null ? R.string.store_empty : R.string.store_filter_empty);
             empty.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
             empty.setTextSize(13f);
             empty.setPadding(dp(4), dp(12), dp(4), dp(12));
             listView.addView(empty);
             updateSummaryText();
+            updatePathBar();
             listView.setVisibility(View.VISIBLE);
             return;
         }
-        Map<String, List<StoreItem>> groups = new LinkedHashMap<String, List<StoreItem>>();
-        for (StoreItem item : shown) {
-            List<StoreItem> list = groups.get(item.category);
-            if (list == null) {
-                list = new ArrayList<StoreItem>();
-                groups.put(item.category, list);
+        // 根层级与任意目录内：先展示子文件夹入口，再展示当前目录直接包含的模型
+        if (!folders.isEmpty()) {
+            addSectionHeader(getString(R.string.store_section_folders));
+            for (DirNode dir : folders) {
+                listView.addView(buildFolderRow(dir));
             }
-            list.add(item);
         }
-        for (Map.Entry<String, List<StoreItem>> entry : groups.entrySet()) {
-            TextView header = new TextView(this);
-            header.setText(entry.getKey());
-            header.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
-            header.setTextSize(12f);
-            header.setPadding(dp(4), dp(12), dp(4), dp(4));
-            listView.addView(header);
-            for (StoreItem item : entry.getValue()) {
+        if (!files.isEmpty()) {
+            addSectionHeader(getString(R.string.store_section_models));
+            for (StoreItem item : files) {
                 listView.addView(buildItemView(item));
             }
         }
         updateSummaryText();
+        updatePathBar();
         listView.setVisibility(View.VISIBLE);
         refreshActionButtons();
     }
 
-    private void updateSummaryText() {
-        if (filterCategory == null && filterFormat == null) {
-            statusView.setText(getString(R.string.store_summary, items.size(), countCategories()));
-        } else {
-            statusView.setText(getString(R.string.store_filtered_summary,
-                    filteredItems().size(), items.size()));
+    private void addSectionHeader(String text) {
+        TextView header = new TextView(this);
+        header.setText(text);
+        header.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+        header.setTextSize(12f);
+        header.setPadding(dp(4), dp(10), dp(4), dp(4));
+        listView.addView(header);
+    }
+
+    /** 文件夹入口行：显示文件夹名与其中模型数，点击进入下一级。 */
+    private View buildFolderRow(final DirNode dir) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundResource(R.drawable.bg_row);
+        row.setClickable(true);
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        row.setLayoutParams(lp);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        row.addView(left, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView name = new TextView(this);
+        name.setText(dir.name);
+        name.setTextColor(ThemeKit.color(this, R.attr.yu_text_primary));
+        name.setTextSize(15f);
+        name.setTypeface(null, Typeface.BOLD);
+        left.addView(name);
+
+        TextView sub = new TextView(this);
+        sub.setText(getString(R.string.store_folder_model_count, countModels(dir)));
+        sub.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+        sub.setTextSize(11f);
+        sub.setPadding(0, dp(2), 0, 0);
+        left.addView(sub);
+
+        TextView chevron = new TextView(this);
+        chevron.setText(R.string.glyph_chevron_right);
+        chevron.setTextColor(ThemeKit.color(this, R.attr.yu_accent));
+        chevron.setTextSize(20f);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.setMarginStart(dp(8));
+        row.addView(chevron, cp);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                currentDir = dir;
+                render();
+                if (storeScroll != null) {
+                    storeScroll.scrollTo(0, 0);
+                }
+            }
+        });
+        return row;
+    }
+
+    /** 返回栏：非根层级时显示「返回上一级」与当前所在路径。 */
+    private void updatePathBar() {
+        if (pathBar == null) {
+            return;
+        }
+        boolean inside = currentDir != null && currentDir != rootNode;
+        pathBar.setVisibility(inside ? View.VISIBLE : View.GONE);
+        if (inside && pathText != null) {
+            pathText.setText(getString(R.string.store_path_fmt, currentDir.path));
         }
     }
 
-    private List<StoreItem> filteredItems() {
-        List<StoreItem> out = new ArrayList<StoreItem>();
-        for (StoreItem item : items) {
-            if (filterCategory != null && !filterCategory.equals(item.category)) {
-                continue;
-            }
-            if (filterFormat != null && !filterFormat.equals(formatOf(item.fileName))) {
-                continue;
-            }
-            out.add(item);
+    private void updateSummaryText() {
+        if (currentDir == null) {
+            return;
         }
-        return out;
+        int folders = 0;
+        for (DirNode dir : currentDir.dirs) {
+            if (dirMatches(dir)) {
+                folders++;
+            }
+        }
+        int files = 0;
+        for (StoreItem item : currentDir.files) {
+            if (matchesFormat(item)) {
+                files++;
+            }
+        }
+        String where = currentDir == rootNode ? getString(R.string.store_dir_root) : currentDir.path;
+        statusView.setText(getString(R.string.store_dir_summary, where, folders, files));
     }
 
     private static String formatOf(String fileName) {
@@ -455,23 +662,19 @@ public class StoreActivity extends Activity {
         return null;
     }
 
-    // ------------------------------------------------------------ 筛选（基于现有模型属性：分类 / 格式，下拉选择框）
+    // ------------------------------------------------------------ 格式筛选（下拉选择框；作用于当前目录及子目录入口）
 
-    /** 用现有「分类」「格式」选项填充两个下拉框；默认选中「全部」。 */
+    /** 用现有「格式」选项填充下拉框；默认选中「全部」。 */
     private void buildFilters() {
-        if (filterBox == null || categorySpinner == null || formatSpinner == null) {
+        if (filterBox == null || formatSpinner == null) {
             return;
         }
         if (items.isEmpty()) {
             filterBox.setVisibility(View.GONE);
             return;
         }
-        List<String> categories = new ArrayList<String>();
         List<String> formats = new ArrayList<String>();
         for (StoreItem item : items) {
-            if (!categories.contains(item.category)) {
-                categories.add(item.category);
-            }
             String fmt = formatOf(item.fileName);
             if (fmt != null && !formats.contains(fmt)) {
                 formats.add(fmt);
@@ -481,7 +684,6 @@ public class StoreActivity extends Activity {
         if (!formats.contains("ENGINE")) {
             formats.add("ENGINE");
         }
-        filterCategory = setupSpinner(categorySpinner, categories, filterCategory);
         filterFormat = setupSpinner(formatSpinner, formats, filterFormat);
         filterBox.setVisibility(View.VISIBLE);
     }

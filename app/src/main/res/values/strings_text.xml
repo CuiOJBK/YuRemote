@@ -237,4 +237,11 @@
     <string name="store_detail_meta">分类：%1$s · 格式：%2$s · 大小：%3$s</string>
     <string name="store_detail_format_unknown">未知</string>
     <string name="store_detail_close">关闭</string>
+    <string name="store_up_level">‹ 返回上一级</string>
+    <string name="store_path_fmt">当前：%1$s</string>
+    <string name="store_dir_root">根目录</string>
+    <string name="store_dir_summary">%1$s · %2$d 个文件夹 · %3$d 个模型</string>
+    <string name="store_section_folders">文件夹</string>
+    <string name="store_section_models">模型</string>
+    <string name="store_folder_model_count">%1$d 个模型</string>
 </resources>
