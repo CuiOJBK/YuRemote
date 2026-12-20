@@ -262,7 +262,33 @@ public class StoreActivity extends Activity {
         }, "store-catalog").start();
     }
 
-    /** 从仓库文件列表筛出可导入的模型文件（.rknn / .onnx / .hef），并配对同目录的类别 txt。 */
+    /**
+     * 模型文件判定：排除标签/说明/元数据/图片等非模型文件后，其余文件都纳入列表。
+     * 已知格式分支：.rknn / .onnx / .hef / .engine；
+     * 其它格式（未知格式）不归属任何分支，只在「全部」中兜底展示，不被过滤隐藏。
+     */
+    private static boolean isModelFile(String path) {
+        String name = path;
+        int slash = path.lastIndexOf('/');
+        if (slash >= 0) {
+            name = path.substring(slash + 1);
+        }
+        String lower = name.toLowerCase(Locale.US);
+        if (lower.isEmpty() || lower.startsWith(".")) {
+            return false; // 隐藏文件 / .gitattributes
+        }
+        String[] nonModel = {".txt", ".md", ".json", ".yaml", ".yml", ".csv", ".log",
+                ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico",
+                ".pdf", ".py", ".sh", ".bat", ".html", ".htm", ".css", ".js"};
+        for (String ext : nonModel) {
+            if (lower.endsWith(ext)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 从仓库文件列表筛出模型文件，并配对同目录的类别 txt。 */
     private void buildItems(JSONArray files) {
         items.clear();
         Map<String, JSONObject> byPath = new LinkedHashMap<String, JSONObject>();
@@ -283,9 +309,8 @@ public class StoreActivity extends Activity {
             if (!type.isEmpty() && !"blob".equals(type)) {
                 continue; // 跳过目录项（tree）
             }
-            String lower = path.toLowerCase(Locale.US);
-            if (!(lower.endsWith(".rknn") || lower.endsWith(".onnx") || lower.endsWith(".hef"))) {
-                continue;
+            if (!isModelFile(path)) {
+                continue; // 非模型文件（标签 txt / 说明 md / 元数据等）跳过
             }
             StoreItem item = new StoreItem();
             item.path = path;
@@ -412,7 +437,11 @@ public class StoreActivity extends Activity {
         if (lower.endsWith(".hef")) {
             return "HEF";
         }
-        return "其他";
+        if (lower.endsWith(".engine")) {
+            return "ENGINE";
+        }
+        // 未知格式不归属任何格式分支，仅在「全部」中兜底展示
+        return null;
     }
 
     // ------------------------------------------------------------ 筛选（基于现有模型属性：分类 / 格式，下拉选择框）
@@ -433,9 +462,13 @@ public class StoreActivity extends Activity {
                 categories.add(item.category);
             }
             String fmt = formatOf(item.fileName);
-            if (!formats.contains(fmt)) {
+            if (fmt != null && !formats.contains(fmt)) {
                 formats.add(fmt);
             }
+        }
+        // .engine 分支筛选项：无论当前有无 .engine 文件都展示
+        if (!formats.contains("ENGINE")) {
+            formats.add("ENGINE");
         }
         filterCategory = setupSpinner(categorySpinner, categories, filterCategory);
         filterFormat = setupSpinner(formatSpinner, formats, filterFormat);

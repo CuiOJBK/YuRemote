@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.9`，`versionCode = 219` |
+| 版本 | `versionName = 2.1.10`，`versionCode = 220` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,14 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.10 模型商店新增 .engine 分支与未知格式兜底（2.1.10 / 220）
+
+- 格式筛选新增 `.engine` 分支（下拉选项 `ENGINE`，无论当前是否有 .engine 文件都展示）。
+- `isModelFile()` 取代原 `.rknn/.onnx/.hef` 白名单：排除标签 txt / 说明 md / json/yaml / 图片 / 脚本 / 隐藏文件（`.gitattributes`）后，任何格式文件（含 `.engine` 与未知格式）都进入列表。
+- `formatOf()`：`.rknn→RKNN`、`.onnx→ONNX`、`.hef→HEF`、`.engine→ENGINE`；未知格式返回 null，不归属任何格式分支。
+- 筛选：`filterFormat == null`（「全部」）展示全部模型（未知格式在此兜底展示，不被隐藏）；选中某格式分支时只显示该分支模型，未知格式自然不匹配。其余分类筛选、默认「全部」、复位逻辑、Spinner 交互不变。
+- 验证：真机（NX629J，2.1.10/220）商店显示 184 个模型 14 分类 → 格式下拉 = 全部/ONNX/RKNN/ENGINE；选 ENGINE → 筛选结果 0 / 184 +「没有符合筛选条件的模型」；复位「全部」→ 共 184 个可导入模型；无崩溃。另用 JDK 对 `isModelFile`/`formatOf`/筛选逻辑做 16 项断言全 PASS（.engine 判为模型、.tflite 未知格式保留、txt/md/.gitattributes 排除、ENGINE 分支只含 engine、全部含未知兜底、切回复位一致）。
 
 ## 2.9 模型商店筛选改为下拉选择框（2.1.9 / 219）
 
