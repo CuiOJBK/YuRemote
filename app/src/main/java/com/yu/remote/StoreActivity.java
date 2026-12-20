@@ -80,6 +80,14 @@ public class StoreActivity extends Activity {
     private long convStartedAt;
     private boolean convPolling;
 
+    /** 模型详情弹窗（点击下载后立即弹出；内含下载进度条与导入按钮）。 */
+    private Dialog detailDialog;
+    private StoreItem detailDialogItem;
+    private ProgressBar detailProgress;
+    private TextView detailStatus;
+    private TextView detailImportButton;
+    private TextView detailCloseButton;
+
     private static final int STATE_IDLE = 0;
     private static final int STATE_DOWNLOADING = 1;
     private static final int STATE_DOWNLOADED = 2;
@@ -113,6 +121,9 @@ public class StoreActivity extends Activity {
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         client = new ApiClient(prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE));
+
+        // 进入模型商店时清理上次异常退出遗留的未删除下载文件（含 .part 半成品）
+        ModelScopeStore.cleanupLocalFiles(new File(getCacheDir(), "store"));
 
         statusView = (TextView) findViewById(R.id.storeStatus);
         retryButton = (TextView) findViewById(R.id.storeRetry);
@@ -166,6 +177,7 @@ public class StoreActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        dismissDetailDialog();
         dismissConversionDialog();
         main.removeCallbacksAndMessages(null);
         if (downloadThread != null) {
@@ -612,11 +624,142 @@ public class StoreActivity extends Activity {
             toast(getString(R.string.store_busy_importing));
             return;
         }
-        if (item.state == STATE_DOWNLOADED) {
-            confirmImport(item);
-        } else if (item.state == STATE_IDLE) {
+        // 点击「下载」立即弹出模型详情弹窗；下载进度条与导入按钮都在这同一个弹窗内
+        showModelDetailDialog(item);
+        if (item.state == STATE_IDLE) {
             startDownload(item);
+        } else if (item.state == STATE_DOWNLOADED) {
+            updateDetailDialogForDownloaded(item);
         }
+    }
+
+    /** 模型详情弹窗：展示模型信息 + 下载进度条 + 导入按钮。 */
+    private void showModelDetailDialog(final StoreItem item) {
+        if (destroyed || detailDialog != null) {
+            return;
+        }
+        detailDialogItem = item;
+        detailDialog = new Dialog(this);
+        detailDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_store_download, null);
+        detailDialog.setContentView(content);
+        // 下载进行中不允许关闭弹窗，避免误触打断下载
+        detailDialog.setCancelable(false);
+        detailDialog.setCanceledOnTouchOutside(false);
+
+        TextView nameView = (TextView) content.findViewById(R.id.storeDetailName);
+        TextView metaView = (TextView) content.findViewById(R.id.storeDetailMeta);
+        TextView labelsView = (TextView) content.findViewById(R.id.storeDetailLabels);
+        detailProgress = (ProgressBar) content.findViewById(R.id.storeDetailProgress);
+        detailStatus = (TextView) content.findViewById(R.id.storeDetailStatus);
+        detailImportButton = (TextView) content.findViewById(R.id.storeDetailImport);
+        detailCloseButton = (TextView) content.findViewById(R.id.storeDetailClose);
+
+        nameView.setText(item.fileName);
+        String fmt = formatOf(item.fileName);
+        metaView.setText(getString(R.string.store_detail_meta, item.category,
+                fmt == null ? getString(R.string.store_detail_format_unknown) : fmt,
+                formatSize(item.size)));
+        labelsView.setText(item.labelsPath != null && !item.labelsPath.isEmpty()
+                ? getString(R.string.store_has_labels, item.labelsFileName)
+                : getString(R.string.store_no_labels));
+
+        detailImportButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (detailDialogItem == null || importing || downloading) {
+                    return;
+                }
+                if (detailDialogItem.state != STATE_DOWNLOADED) {
+                    return;
+                }
+                confirmImport(detailDialogItem);
+            }
+        });
+        detailCloseButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!downloading) {
+                    dismissDetailDialog();
+                }
+            }
+        });
+
+        boolean downloaded = item.state == STATE_DOWNLOADED;
+        detailProgress.setProgress(downloaded ? 100 : 0);
+        detailStatus.setText(downloaded ? getString(R.string.store_downloaded_ready)
+                : getString(R.string.store_preparing));
+        setDetailImportEnabled(downloaded);
+        detailCloseButton.setVisibility(downloaded ? View.VISIBLE : View.GONE);
+
+        detailDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                detailDialog = null;
+                detailDialogItem = null;
+                detailProgress = null;
+                detailStatus = null;
+                detailImportButton = null;
+                detailCloseButton = null;
+            }
+        });
+        detailDialog.show();
+        Window window = detailDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.dimAmount = 0.68f;
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setAttributes(params);
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+            window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    /** 弹窗内「导入」按钮态：下载完成 → 蓝色可点击；未完成/失败 → 灰色不可点击。 */
+    private void setDetailImportEnabled(boolean enabled) {
+        if (detailImportButton == null) {
+            return;
+        }
+        detailImportButton.setEnabled(enabled);
+        detailImportButton.setClickable(enabled);
+        detailImportButton.setBackgroundResource(enabled
+                ? R.drawable.bg_store_import_ready : R.drawable.bg_button_ghost);
+        detailImportButton.setTextColor(ThemeKit.color(this,
+                enabled ? R.attr.yu_stop_text : R.attr.yu_text_hint));
+        detailImportButton.setAlpha(enabled ? 1f : 0.6f);
+    }
+
+    /** 已下载条目再次打开弹窗：直接展示完成态，导入按钮蓝色可点。 */
+    private void updateDetailDialogForDownloaded(StoreItem item) {
+        if (detailDialog == null || detailDialogItem != item) {
+            return;
+        }
+        if (detailProgress != null) {
+            detailProgress.setProgress(100);
+        }
+        if (detailStatus != null) {
+            detailStatus.setText(R.string.store_downloaded_ready);
+        }
+        setDetailImportEnabled(true);
+        if (detailCloseButton != null) {
+            detailCloseButton.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void dismissDetailDialog() {
+        if (detailDialog != null) {
+            try {
+                detailDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            detailDialog = null;
+        }
+        detailDialogItem = null;
+        detailProgress = null;
+        detailStatus = null;
+        detailImportButton = null;
+        detailCloseButton = null;
     }
 
     private void startDownload(final StoreItem item) {
@@ -654,6 +797,10 @@ public class StoreActivity extends Activity {
                             public void run() {
                                 if (!destroyed && item.state == STATE_DOWNLOADING) {
                                     item.stateText.setText(R.string.store_downloading_labels);
+                                    if (detailDialog != null && detailDialogItem == item
+                                            && detailStatus != null) {
+                                        detailStatus.setText(R.string.store_downloading_labels);
+                                    }
                                 }
                             }
                         });
@@ -697,8 +844,17 @@ public class StoreActivity extends Activity {
                     pct = 100;
                 }
                 item.progressBar.setProgress(pct);
-                item.stateText.setText(getString(R.string.store_downloading_fmt,
-                        pct, formatSize(done), formatSize(total)));
+                String text = getString(R.string.store_downloading_fmt,
+                        pct, formatSize(done), formatSize(total));
+                item.stateText.setText(text);
+                if (detailDialog != null && detailDialogItem == item) {
+                    if (detailProgress != null) {
+                        detailProgress.setProgress(pct);
+                    }
+                    if (detailStatus != null) {
+                        detailStatus.setText(text);
+                    }
+                }
             }
         });
     }
@@ -714,6 +870,18 @@ public class StoreActivity extends Activity {
         item.progressBar.setVisibility(View.GONE);
         item.stateText.setText(R.string.store_downloaded_ready);
         refreshActionButtons();
+        if (detailDialog != null && detailDialogItem == item) {
+            if (detailProgress != null) {
+                detailProgress.setProgress(100);
+            }
+            if (detailStatus != null) {
+                detailStatus.setText(R.string.store_downloaded_ready);
+            }
+            setDetailImportEnabled(true);
+            if (detailCloseButton != null) {
+                detailCloseButton.setVisibility(View.VISIBLE);
+            }
+        }
         toast(getString(R.string.store_download_done));
     }
 
@@ -727,6 +895,18 @@ public class StoreActivity extends Activity {
         item.progressBar.setVisibility(View.GONE);
         item.stateText.setText(getString(R.string.store_download_failed, message));
         refreshActionButtons();
+        if (detailDialog != null && detailDialogItem == item) {
+            if (detailProgress != null) {
+                detailProgress.setProgress(0);
+            }
+            if (detailStatus != null) {
+                detailStatus.setText(getString(R.string.store_download_failed, message));
+            }
+            setDetailImportEnabled(false);
+            if (detailCloseButton != null) {
+                detailCloseButton.setVisibility(View.VISIBLE);
+            }
+        }
         toast(getString(R.string.store_download_failed, message));
     }
 
@@ -742,6 +922,7 @@ public class StoreActivity extends Activity {
                 .setPositiveButton(R.string.store_import, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
+                        dismissDetailDialog();
                         startImport(item);
                     }
                 })

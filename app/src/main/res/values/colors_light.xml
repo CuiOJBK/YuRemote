@@ -21,6 +21,7 @@
     <color name="yu_ok_light">#FF128A4E</color>
     <color name="yu_warn_light">#FFB86B00</color>
     <color name="yu_danger_light">#FFD92D48</color>
+    <color name="yu_action_blue_light">#FF2563EB</color>
 
     <!-- 主按钮文字（薄荷渐变上的深字，两套主题都保持深色） -->
     <color name="yu_start_text_light">#FF04241C</color>

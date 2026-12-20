@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `2.1.12`（versionCode 222） |
+| 当前版本 | `2.1.13`（versionCode 223） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YuRemote.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a） |
@@ -26,7 +26,7 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 - **快捷槽 A / B**：首页两张快捷卡片一键切换预设模型；长按卡片进入配置模式，选定模型后写入对应槽位
 - **状态轮询**：每 1500 ms 读取 `GET /api/state`，展示运行状态、当前模型、推理 / 采集帧率、端到端延迟、授权、最后错误
 - **实时预览**：低帧 MJPEG 预览（`/api/preview.mjpg`），断流自动重连（3 秒退避）；点击预览画面可放大
-- **模型商店**：首页入口；数据源为公开模型仓库 [C995411602/yu_models_yolo_onnx](https://www.modelscope.cn/models/C995411602/yu_models_yolo_onnx)，按仓库分类目录展示模型；进入前校验 YU 系统后台连接；支持按「分类 / 格式」下拉筛选（格式：全部 / ONNX / RKNN / HEF / ENGINE）；下载严格串行并校验 Size + SHA-256；下载完成后按钮变「导入」，走 `POST /api/models/import`（multipart，含类别文件），导入成功后自动删除已下载文件
+- **模型商店**：首页入口；数据源为公开模型仓库 [C995411602/yu_models_yolo_onnx](https://www.modelscope.cn/models/C995411602/yu_models_yolo_onnx)，按仓库分类目录展示模型；进入前校验 YU 系统后台连接；支持按「分类 / 格式」下拉筛选（格式：全部 / ONNX / RKNN / HEF / ENGINE）；点「下载」立即弹出模型详情弹窗（含下载进度条与导入按钮，下载中导入按钮灰色禁用、完成后变蓝可点）；下载严格串行并校验 Size + SHA-256；点弹窗内「导入」走 `POST /api/models/import`（multipart，含类别文件），导入成功后自动删除已下载文件；每次打开 APP 或进入模型商店时自动清理上次遗留的未删除下载文件
 - **局域网黑名单**：手动输入 / 扫描设备选择 IPv4，拉黑与清除（二次确认），与设备端 iptables 状态同步；入口在「Wi-Fi 配置 → 局域网黑名单」
 
 ### 网页控制中心
@@ -101,7 +101,7 @@ adb install -r build/YuRemote.apk
 - **扫描页**：显示本机 IP / 网段 / 网关，可设端口（默认 8080）、超时（默认 300 ms）、CIDR（「识别网段」自动生成），支持「仅显示开放」过滤。
 - **Wi-Fi 配置**：操作设备端网络（扫描 / 连接 / AP 热点 / 恢复默认 / 客户端模式）；手机热点引导中提示的热点名与密码是默认值 `YUAI / 12345678`。
 - **局域网黑名单**：仅支持单个 IPv4（不能填网段）；拉黑 / 清除均需确认；设备端缺少 iptables 时规则会被保存但不会实际拦截，界面会提示。
-- **模型商店**：进入前先 `GET /api/state` 校验后台连接；筛选维度为「分类」和「格式」（全部 / ONNX / RKNN / HEF / ENGINE，未知格式仅在「全部」中兜底展示）；同一时间只允许一个下载；下载完成后按钮变「导入」，导入成功后自动删除本地已下载文件（失败保留可重试）。
+- **模型商店**：进入前先 `GET /api/state` 校验后台连接；筛选维度为「分类」和「格式」（全部 / ONNX / RKNN / HEF / ENGINE，未知格式仅在「全部」中兜底展示）；同一时间只允许一个下载；点「下载」弹出模型详情弹窗显示进度与「导入」按钮（未完成灰色禁用，完成变蓝可点）；导入成功后自动删除本地已下载文件（失败保留可重试）；打开 APP / 进入商店时清理 `cache/store` 中遗留下载文件。
 - **主题**：标题栏切换后写入 `yu_remote / ui_theme`，默认深色。
 
 ## 二次开发
@@ -110,7 +110,7 @@ adb install -r build/YuRemote.apk
 - **命令行**：`bash scripts/build_apk.sh`，产物在 `build/YuRemote.apk`（脚本会清空 `build/`）
 - 接口集中在 `ApiClient.request()` 与 `ApiClient.importModel()`；扫描行为在 `NetworkScanner`（`MAX_HOSTS` / `threadCount` / `fingerprint()`）；主题校验 `python scripts/theme_check.py`；授权链路联调可用 `scripts/mock_license_server.py`
 - 新增 Activity 必须在根目录 `proguard-rules.pro` 里 keep，否则 R8 混淆后无法启动
-- 回归测试：`verify/src/com/yu/remote/StoreNamingTest.java`（JVM 直接运行）校验模型商店导入文件名只取 basename、不带父目录/路径
+- 回归测试：`verify/src/com/yu/remote/StoreNamingTest.java`（JVM 直接运行）校验模型商店导入文件名只取 basename、不带父目录/路径；`verify/src/com/yu/remote/StoreCleanupTest.java` 校验遗留下载文件（含 `.part` / 旧命名）清理与幂等
 
 ## 常见问题
 
@@ -129,7 +129,7 @@ adb install -r build/YuRemote.apk
 - **真机真推理**：点「启动」会立刻开始采集与鼠标输出；「重启 / 关机」为对设备的真实操作，执行前会二次确认。
 - **仅局域网 IPv4**：不支持公网访问与 IPv6；同源请求头必须跟随实际连接地址，否则设备返回 403。
 - **GeckoView 分支**：仅 arm64-v8a，需 Android 8.0+（API 26）；首次进入控制中心冷启动约 3–5 秒。低版本或未打包内核时退回系统 WebView。
-- **模型商店**：模型来源于互联网，是否能用需自测（商店页有红字备注）；导入 ONNX 时设备会现场转换为 RKNN，耗时可达数分钟，转换期间推理暂停；导入是否成功取决于设备端对该格式的支持，失败会在界面显示设备端错误信息。
+- **模型商店**：模型来源于互联网，是否能用需自测（商店页有红字备注）；导入 ONNX 时设备会现场转换为 RKNN，耗时可达数分钟，转换期间推理暂停；导入是否成功取决于设备端对该格式的支持，失败会在界面显示设备端错误信息；下载文件仅本地缓存，打开 APP 或再次进入模型商店时会被自动清理（未导入的需重新下载）。
 - **资产操作**：导入 / 导出资产包前设备需处于停止运行状态。
 - **签名**：当前为 `debug.keystore` 签名，正式分发请替换。
 

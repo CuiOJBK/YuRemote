@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.12`，`versionCode = 222` |
+| 版本 | `versionName = 2.1.13`，`versionCode = 223` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,13 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.13 模型商店下载详情弹窗与遗留下载文件自动清理（2.1.13 / 223）
+
+- 下载交互：点击列表「下载」后**立即弹出模型详情弹窗** `dialog_store_download.xml`（模型详情 / 文件名 / 分类·格式·大小 / 类别文件信息 / 下载进度条 / 进度文案 / 导入按钮 / 关闭按钮）；下载进度实时更新到同一弹窗；下载未完成时「导入」按钮灰色禁用（`bg_button_ghost` + `yu_text_hint`，不可点），下载完成后变**蓝色**可点击（`bg_store_import_ready` + `yu_stop_text`，新增主题属性 `yu_action_blue` 深/浅两套）；「导入」按钮位于该弹窗内，点击后走确认框 → 原导入流程，导入成功仍自动删除已下载模型文件（失败保留可重试）；下载中弹窗不可关闭，完成后出现「关闭」按钮；已下载条目再次点击行按钮会打开同一弹窗（导入按钮已为蓝色可点）。
+- 遗留清理：新增 `ModelScopeStore.cleanupLocalFiles(cacheStoreDir)` 递归删除 `cache/store`（含按哈希子目录、`.part` 半成品、旧命名遗留文件）；`MainActivity.onCreate`（每次打开 APP）与 `StoreActivity.onCreate`（每次进入模型商店）都会调用；异常退出残留文件下次启动/进店自动清掉，已下载未导入文件在重进商店后需重新下载。
+- 回归测试：新增 `verify/src/com/yu/remote/StoreCleanupTest.java`（10 项断言全 PASS：递归清理已下载 / .part / 标签 / 旧命名 / 空目录、幂等、空路径安全、清理后可重建同路径）；原 `StoreNamingTest` 14 项仍 PASS；`scripts/theme_check.py` 新属性深/浅覆盖 45/45（唯一残留为 GeckoConsole 原有硬编码色值）。
+- 真机验证（NX629J，2.1.13/223）：商店 RKNN 筛选 → 点 `dawan1202.rknn`「下载」→ 立即弹出模型详情弹窗（截到下载中：进度「下载中 0% · 6.8 KB / 11.1 MB」、导入按钮灰色禁用、无关闭按钮）→ 完成后进度条满、「已下载，可点击「导入」」、导入按钮蓝色可点、出现「关闭」→ 点导入 → 确认 → 导入成功（设备新增 `id=dawan1202`、`display_name=dawan1202.rknn`、`game_profile=三角洲行动`），弹窗关闭、列表回到「下载」（本地文件已删）；随后再次下载后强杀 APP → 重启进入商店 → 该条目显示「下载」（遗留文件已清理）；无崩溃；测试导入的 `dawan1202` 已从设备删除（设备 13 个模型）。
 
 ## 2.12 修复模型商店导入模型名被拼接文件夹路径（2.1.12 / 222）
 

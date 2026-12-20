@@ -104,6 +104,27 @@ final class ModelScopeStore {
         return new File(dir, localFileName(repoPath));
     }
 
+    /**
+     * 清理本地下载目录：删除上次异常退出遗留的未删除已下载文件 / .part 半成品 / 历史遗留命名文件。
+     * 调用时机：每次打开 APP 与每次进入模型商店时；目录不存在直接忽略。
+     */
+    static void cleanupLocalFiles(File cacheStoreDir) {
+        deleteTree(cacheStoreDir);
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteTree(child);
+            }
+        }
+        file.delete();
+    }
+
     /** 拼接公开下载直链；仓库内路径逐段 URL 编码（中文、空格、括号）。 */
     static String resolveUrl(String path) {
         return API_BASE + "/models/" + encodePath(REPO_ID) + "/resolve/"

@@ -35,6 +35,7 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -211,6 +212,9 @@ public class MainActivity extends Activity {
         System.setProperty("java.net.preferIPv4Stack", "true");
         setContentView(R.layout.activity_main);
         ThemeKit.applyWindow(this);
+
+        // 每次打开 APP：清理上次异常退出遗留的模型商店未删除下载文件（含 .part 半成品）
+        ModelScopeStore.cleanupLocalFiles(new File(getCacheDir(), "store"));
 
         MdnsResolver.acquire(this);
         registerNetworkCallback();

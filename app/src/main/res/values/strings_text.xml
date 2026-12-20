@@ -233,4 +233,8 @@
     <string name="conv_phase_failed">转换未完成</string>
     <string name="conv_elapsed">已用 %1$s</string>
     <string name="conv_hint">推理已暂停。请保持设备在线，转换完成后会自动关闭。</string>
+    <string name="store_detail_title">模型详情</string>
+    <string name="store_detail_meta">分类：%1$s · 格式：%2$s · 大小：%3$s</string>
+    <string name="store_detail_format_unknown">未知</string>
+    <string name="store_detail_close">关闭</string>
 </resources>

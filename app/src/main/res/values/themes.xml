@@ -14,6 +14,7 @@
         <item name="yu_ok">@color/yu_ok_dark</item>
         <item name="yu_warn">@color/yu_warn_dark</item>
         <item name="yu_danger">@color/yu_danger_dark</item>
+        <item name="yu_action_blue">@color/yu_action_blue_dark</item>
         <item name="yu_start_text">@color/yu_start_text_dark</item>
         <item name="yu_start_text_sub">@color/yu_start_text_sub_dark</item>
         <item name="yu_stop_text">@color/yu_stop_text_dark</item>
@@ -74,6 +75,7 @@
         <item name="yu_ok">@color/yu_ok_light</item>
         <item name="yu_warn">@color/yu_warn_light</item>
         <item name="yu_danger">@color/yu_danger_light</item>
+        <item name="yu_action_blue">@color/yu_action_blue_light</item>
         <item name="yu_start_text">@color/yu_start_text_light</item>
         <item name="yu_start_text_sub">@color/yu_start_text_sub_light</item>
         <item name="yu_stop_text">@color/yu_stop_text_light</item>

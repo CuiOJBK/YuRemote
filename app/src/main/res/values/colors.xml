@@ -20,6 +20,7 @@
     <color name="yu_ok_dark">#FF35D39A</color>
     <color name="yu_warn_dark">#FFE5B45B</color>
     <color name="yu_danger_dark">#FFD9536A</color>
+    <color name="yu_action_blue_dark">#FF2F6BF0</color>
 
     <!-- 主按钮文字 -->
     <color name="yu_start_text_dark">#FF06231A</color>

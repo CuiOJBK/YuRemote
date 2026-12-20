@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 模型商店详情弹窗「导入」按钮可用态（蓝色）；不可用时用 bg_button_ghost 呈现灰色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="?attr/yu_action_blue" />
+    <corners android:radius="12dp" />
+</shape>
