@@ -1,14 +1,16 @@
 # YUv2 遥控台
 
-安卓手机端遥控 YU v2 推理控制台。局域网直连，无云、无账号；接口行为与设备自带网页控制台一致。
+安卓手机端遥控 YU v2 推理控制台的 APP。局域网直连，无云、无账号；接口行为与设备自带网页控制台一致。
+
+手机与设备处于同一局域网时，可以完成设备发现、启动 / 停止推理、切换模型、模型商店下载与导入、Wi-Fi 与有线网络状态查看、网页控制中心、资产包导入导出与授权激活等操作。
 
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
 | 当前版本 | `2.1.11`（versionCode 221） |
-| 系统要求 | Android 5.0+（minSdk 21），targetSdk 34 |
+| 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
-| 产物 | `build/YuRemote.apk`（约 95 MB，内置 GeckoView 内核） |
+| 产物 | `build/YuRemote.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a） |
 
 ## 为什么需要它
 
@@ -18,18 +20,20 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 
 ### 设备控制
 
-- **启动 / 停止**：单按钮切换，下发 `POST /api/control/start` 或 `/stop`，立即回读状态
-- **重启 / 关机**：二次确认后调用 `POST /api/system/reboot` / `/poweroff`；重启期间显示等待并自动恢复（最长 120 秒），关机后需手动上电
+- **启动 / 停止**：底栏单按钮切换，下发 `POST /api/control/start` 或 `/stop`，立即回读状态
+- **重启 / 关机**：顶栏右侧按钮，二次确认后调用 `POST /api/system/reboot` / `/poweroff`；重启期间显示等待并自动恢复（最长 120 秒），关机后需手动上电
 - **切换模型**：按游戏分组列出模型，当前项高亮，点选即 `POST /api/models/select`
-- **模型商店**：数据源为魔搭 ModelScope 公开仓库（`C995411602/yu_models_yolo_onnx`），按分类目录展示可导入模型；进入前校验 YU 系统后台连接，下载严格串行并校验 SHA-256，下载完成后点「导入」走 `POST /api/models/import`（multipart，含类别文件），导入成功后自动删除已下载文件
-- **状态轮询**：每 1500 ms 读取 `GET /api/state`，展示运行状态、当前模型、推理/采集帧率、端到端延迟、授权、最后错误
-- **局域网黑名单**：查看 / 扫描设备 / 拉黑 / 清除，与设备端 iptables 状态同步；入口在「Wi-Fi 配置 → 局域网黑名单」
+- **快捷槽 A / B**：首页两张快捷卡片一键切换预设模型；长按卡片进入配置模式，选定模型后写入对应槽位
+- **状态轮询**：每 1500 ms 读取 `GET /api/state`，展示运行状态、当前模型、推理 / 采集帧率、端到端延迟、授权、最后错误
+- **实时预览**：低帧 MJPEG 预览（`/api/preview.mjpg`），断流自动重连（3 秒退避）；点击预览画面可放大
+- **模型商店**：首页入口；数据源为公开模型仓库 [C995411602/yu_models_yolo_onnx](https://www.modelscope.cn/models/C995411602/yu_models_yolo_onnx)，按仓库分类目录展示模型；进入前校验 YU 系统后台连接；支持按「分类 / 格式」下拉筛选（格式：全部 / ONNX / RKNN / HEF / ENGINE）；下载严格串行并校验 Size + SHA-256；下载完成后按钮变「导入」，走 `POST /api/models/import`（multipart，含类别文件），导入成功后自动删除已下载文件
+- **局域网黑名单**：手动输入 / 扫描设备选择 IPv4，拉黑与清除（二次确认），与设备端 iptables 状态同步；入口在「Wi-Fi 配置 → 局域网黑名单」
 
 ### 网页控制中心
 
 - 承载设备自带控制台（`#/control/hotkeys`），保留全部菜单与交互
 - **双内核**：UA 解析 Chromium < 90 且 API ≥ 26 时启用内置 GeckoView；否则用系统 WebView
-- 同源校验：仅放行同源 http(s)，禁用文件访问与 JS 桥；GeckoView 下 JS 对话框转为原生弹窗
+- 同源校验：仅放行同源 http(s)，禁用文件访问与 JS 桥；GeckoView 下 JS 对话框（alert / confirm / prompt / 下拉选择）转为原生弹窗
 - 顶栏浏览器选择：可指定系统默认或任一已安装浏览器并记住；`.local` 先经 mDNS 解析成 IP 再交出
 - 授权激活监听：控制台跳转激活页（`activation=1` 或标题「设备激活」）时拉起激活向导（无常规入口）
 
@@ -40,38 +44,72 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 - **自动适配**：失效 / 清空 / 切网时按「界面地址 → 上次可用 → 内置默认 → 扫本机全部网段」恢复，端口失败兜底 8080 / 80
 - **mDNS 解析**：安卓系统 resolver 不解析 `.local`，内置 RFC 6762 A 记录查询（组播锁依赖 `CHANGE_WIFI_MULTICAST_STATE`）
 
+### Wi-Fi 配置与设备管理
+
+- **Wi-Fi 配置页**：设备端网络状态（模式 / 已连接 SSID / 信号 / 外网）、扫描网络、连接（已保存网络免密）、AP 热点、恢复默认、客户端模式
+- **有线网络状态**：Wi-Fi 页内内联显示「有线网络」已连接 / 未连接与 IP
+- **手机热点引导**：提示热点名称与密码，支持复制、跳转系统热点设置，返回时自动检测
+- **设备 IP 一键使用**：Wi-Fi 状态卡「使用」按钮把设备 `IP:8080` 回填首页后台地址
+- **设备管理页**：网页控制中心入口、资产包导入 / 导出、运行详情（性能 / 授权 / 最后错误）、操作日志
+- **资产包**：导出流式写入下载目录；导入通过系统文件选择器选 `.assets` / `.yuai-assets` / `.zip`，分块上传后导入；资产操作前要求设备已停止运行
+- **授权激活**：由授权门触发（无常规入口），支持设备码复制、激活码输入（大小写不敏感、自动去空格）、上次输入回填
+
 ### 其它
 
-- **设备管理页**：网页控制中心入口、资产包导入导出、运行详情、操作日志
-- **实时预览**：MJPEG 低帧预览，断流自动重连（3 秒退避）；仅打包 arm64-v8a
-- **授权激活**：设备码复制、激活码输入与回填，由激活门触发
-- **明暗主题**：`?attr/yu_*` 统一色值，偏好持久化；`python scripts/theme_check.py` 校验
+- **明暗主题**：标题栏太阳 / 月亮按钮切换，偏好持久化；`?attr/yu_*` 统一色值，`python scripts/theme_check.py` 校验
 - **仅用 IPv4**：全局 `preferIPv4Stack=true`，拒绝 IPv6 字面量与 AAAA 结果
 
 ## 技术约束
 
 - **同源校验**：`Origin` / `Referer` 必须跟随实际连接地址（IP），不能写主机名，否则设备返回 `403 请从设备控制台页面执行此操作`
-- **GeckoView 集成**：默认构建依赖仓库外 `../geckoview/` 产物（AAR、classes.jar、omni.ja、15 个 arm64 so、r8-9.6.3.jar、androidx-deps）；缺失时用 `NO_GECKO=1` 出瘦包
-- **构建环境**：`scripts/build_apk.sh` 用 `cygpath` 转 Windows 路径，仅支持 Windows + Git Bash；依赖 `../toolchain` 下的便携 JDK 17 与 Android SDK 34
-- **签名**：使用自动生成的 `debug.keystore`（`CN=Android Debug`），正式分发请换正式证书
+- **GeckoView 集成**：默认构建依赖仓库外 `../geckoview/` 产物（AAR 解包产物、classes.jar、omni.ja、15 个 arm64 so、r8-9.6.3.jar、androidx-deps）；缺失时用 `NO_GECKO=1` 出瘦包
+- **构建环境**：`scripts/build_apk.sh` 用 `cygpath` 转 Windows 路径，仅支持 Windows + Git Bash；依赖 `../toolchain` 下的便携 JDK 17 与 Android SDK 34，不需要 Gradle
+- **签名**：使用仓库内 `debug.keystore`（`CN=Android Debug`），正式分发请换正式证书
 - **网络**：手机与设备必须在同一局域网；仅支持 IPv4
+- **体积**：GeckoView 内核使 APK 约 95 MB，且仅打包 arm64-v8a
 
 ## 安装与使用
 
+### 安装 / 运行
+
 ```bash
-adb install -r YuRemote-v1.apk
+# 构建 APK（Windows + Git Bash，仓库根目录执行；脚本会清空 build/）
+bash scripts/build_apk.sh
+# 产物：build/YuRemote.apk
+
+# 安装到手机
+adb install -r build/YuRemote.apk
 ```
 
+- 需要不含 GeckoView 的瘦包时：`NO_GECKO=1 bash scripts/build_apk.sh`
+- 使用仓库外已签名成品时，把上面路径换成对应 APK 即可（如交付包里的 `YuRemote-v1.apk`）
+
+### 基本使用
+
 1. 手机连到与设备同一局域网；
-2. 打开 APP，顶部显示本机 IP / 网段；
-3. 地址不对时点「自动适配地址」，或进扫描页点结果行一键接入；
-4. 点「启动」开始推理（**真机真推理，会立刻采集与鼠标输出**）。
+2. 打开 APP：底栏是「启动 / 停止」；顶部为连接状态条，显示当前后台地址与状态，点它展开「连接配置」（后台地址、保存、自动适配地址、扫描设备、Wi-Fi 配置）；
+3. 地址不对时点「自动适配地址」，或点「扫描设备」进扫描页，点结果行一键接入；
+4. 点底栏「启动」开始推理（**真机真推理，会立刻开始采集与鼠标输出**）；顶栏右侧「重启 / 关机」二次确认后执行；
+5. 「当前模型」右侧「切换模型」按游戏分组选择模型；首页快捷槽 A / B 可点按一键切换，长按配置槽位；
+6. 首页「模型商店」：下载模型后点「导入」写入设备；「设备管理」进入网页控制中心、资产包导入导出、运行详情与日志；
+7. 标题栏太阳 / 月亮按钮切换深浅主题。
+
+## 配置说明
+
+- **后台地址**：默认 `http://aiassistance-v2.local:8080`。在「连接配置 → 后台地址」修改后点「保存」；未写协议自动补 `http://`，未写端口自动补 `:8080`（https 补 443）；主机名支持 `.local`（走内置 mDNS）。地址清空即自动发现模式：失焦或点保存后在后台静默识别设备并回填可用地址。配置持久化在 `SharedPreferences` 的 `yu_remote / base_url`。
+- **自动适配地址**：弹窗确认目标端口（默认 8080）后开始适配，顺序为「界面地址 → 上次可用地址 → 内置默认地址 → 扫本机全部网段」；扫描兜底 8080 / 80；过程中可取消。
+- **扫描页**：显示本机 IP / 网段 / 网关，可设端口（默认 8080）、超时（默认 300 ms）、CIDR（「识别网段」自动生成），支持「仅显示开放」过滤。
+- **Wi-Fi 配置**：操作设备端网络（扫描 / 连接 / AP 热点 / 恢复默认 / 客户端模式）；手机热点引导中提示的热点名与密码是默认值 `YUAI / 12345678`。
+- **局域网黑名单**：仅支持单个 IPv4（不能填网段）；拉黑 / 清除均需确认；设备端缺少 iptables 时规则会被保存但不会实际拦截，界面会提示。
+- **模型商店**：进入前先 `GET /api/state` 校验后台连接；筛选维度为「分类」和「格式」（全部 / ONNX / RKNN / HEF / ENGINE，未知格式仅在「全部」中兜底展示）；同一时间只允许一个下载；下载完成后按钮变「导入」，导入成功后自动删除本地已下载文件（失败保留可重试）。
+- **主题**：标题栏切换后写入 `yu_remote / ui_theme`，默认深色。
 
 ## 二次开发
 
-- **Android Studio**：打开 `YuRemote/`，Gradle 8.5.2 + AGP 8.5.2
+- **Android Studio**：打开 `YuRemote/`，AGP 8.5.2（Gradle 8.5.2，`android.useAndroidX=false`）；仓库未包含 gradle wrapper
 - **命令行**：`bash scripts/build_apk.sh`，产物在 `build/YuRemote.apk`（脚本会清空 `build/`）
-- 接口集中在 `ApiClient.request()`；扫描行为在 `NetworkScanner`（`MAX_HOSTS` / `threadCount` / `fingerprint()`）；新增 Activity 必须在根目录 `proguard-rules.pro` 里 keep，否则 R8 混淆后无法启动
+- 接口集中在 `ApiClient.request()` 与 `ApiClient.importModel()`；扫描行为在 `NetworkScanner`（`MAX_HOSTS` / `threadCount` / `fingerprint()`）；主题校验 `python scripts/theme_check.py`；授权链路联调可用 `scripts/mock_license_server.py`
+- 新增 Activity 必须在根目录 `proguard-rules.pro` 里 keep，否则 R8 混淆后无法启动
 
 ## 常见问题
 
@@ -83,11 +121,21 @@ adb install -r YuRemote-v1.apk
 | 网关显示「未知」 | 部分 ROM 不返回默认路由，已知限制，不影响扫描 |
 | 地址栏清空后无提示 | 预期行为；失焦或保存后静默自动识别并回填 |
 | 控制台首次加载慢 | GeckoView 冷启动约 3–5 秒，期间显示加载遮罩 |
+| 点「模型商店」提示无法打开 | 未连接 YU 系统后台：先在「连接配置」确认地址可用，再进商店 |
+
+## 注意事项
+
+- **真机真推理**：点「启动」会立刻开始采集与鼠标输出；「重启 / 关机」为对设备的真实操作，执行前会二次确认。
+- **仅局域网 IPv4**：不支持公网访问与 IPv6；同源请求头必须跟随实际连接地址，否则设备返回 403。
+- **GeckoView 分支**：仅 arm64-v8a，需 Android 8.0+（API 26）；首次进入控制中心冷启动约 3–5 秒。低版本或未打包内核时退回系统 WebView。
+- **模型商店**：模型来源于互联网，是否能用需自测（商店页有红字备注）；导入 ONNX 时设备会现场转换为 RKNN，耗时可达数分钟，转换期间推理暂停；导入是否成功取决于设备端对该格式的支持，失败会在界面显示设备端错误信息。
+- **资产操作**：导入 / 导出资产包前设备需处于停止运行状态。
+- **签名**：当前为 `debug.keystore` 签名，正式分发请替换。
 
 ## 文档
 
-- `DELIVERY.md`：完整交付说明与版本变更记录
-- `docs/api-analysis.md`：接口抓包与同源校验分析
-- `docs/network-scan.md`：网段识别、扫描、自动适配实现
-- `docs/ipv6-fix.md`：IPv6 报错定位与修复
-- `docs/img/`：真机截图
+- [`DELIVERY.md`](DELIVERY.md)：完整交付说明与版本变更记录
+- [`docs/api-analysis.md`](docs/api-analysis.md)：接口抓包与同源校验分析
+- [`docs/network-scan.md`](docs/network-scan.md)：网段识别、扫描、自动适配实现
+- [`docs/ipv6-fix.md`](docs/ipv6-fix.md)：IPv6 报错定位与修复
+- [`docs/img/`](docs/img/)：真机截图
