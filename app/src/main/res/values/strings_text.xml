@@ -189,7 +189,7 @@
     <string name="store_connecting">正在校验设备连接…</string>
     <string name="store_not_connected">未连接 YU 系统后台，无法打开模型商店：%1$s</string>
     <string name="store_retry">重试</string>
-    <string name="store_loading">正在读取 ModelScope 模型列表…</string>
+    <string name="store_loading">正在拉取模型</string>
     <string name="store_load_failed">读取模型列表失败：%1$s</string>
     <string name="store_summary">共 %1$d 个可导入模型 · %2$d 个分类</string>
     <string name="store_empty">仓库里没有可导入的模型文件（.rknn / .onnx / .hef）</string>
@@ -216,7 +216,7 @@
     <string name="store_busy_importing">正在导入模型，请稍候</string>
     <string name="store_has_labels">含类别文件 %1$s</string>
     <string name="store_no_labels">无类别文件</string>
-    <string name="subtitle_model_store">魔搭 ModelScope · 下载并导入模型</string>
+    <string name="subtitle_model_store">下载并导入模型</string>
     <string name="store_source_warning">模型来源于互联网是否能用需自测</string>
     <string name="store_filter_all">全部</string>
     <string name="store_filter_category">分类</string>

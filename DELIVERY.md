@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.10`，`versionCode = 220` |
+| 版本 | `versionName = 2.1.11`，`versionCode = 221` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,11 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.11 首页与商店文案调整（2.1.11 / 221）
+
+- `strings_text.xml`：`subtitle_model_store` 由「魔搭 ModelScope · 下载并导入模型」改为「下载并导入模型」（首页模型商店入口下不再显示魔搭 ModelScope）；`store_loading` 由「正在读取 ModelScope 模型列表…」改为「正在拉取模型」。
+- 验证：APK 资源确认两条字符串新值；真机首页模型商店入口仅显示「模型商店 / 下载并导入模型」，页面无「魔搭 / ModelScope」字样；无崩溃。
 
 ## 2.10 模型商店新增 .engine 分支与未知格式兜底（2.1.10 / 220）
 
