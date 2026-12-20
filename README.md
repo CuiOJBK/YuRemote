@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `2.1.11`（versionCode 221） |
+| 当前版本 | `2.1.12`（versionCode 222） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YuRemote.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a） |
@@ -110,6 +110,7 @@ adb install -r build/YuRemote.apk
 - **命令行**：`bash scripts/build_apk.sh`，产物在 `build/YuRemote.apk`（脚本会清空 `build/`）
 - 接口集中在 `ApiClient.request()` 与 `ApiClient.importModel()`；扫描行为在 `NetworkScanner`（`MAX_HOSTS` / `threadCount` / `fingerprint()`）；主题校验 `python scripts/theme_check.py`；授权链路联调可用 `scripts/mock_license_server.py`
 - 新增 Activity 必须在根目录 `proguard-rules.pro` 里 keep，否则 R8 混淆后无法启动
+- 回归测试：`verify/src/com/yu/remote/StoreNamingTest.java`（JVM 直接运行）校验模型商店导入文件名只取 basename、不带父目录/路径
 
 ## 常见问题
 

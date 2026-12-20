@@ -350,8 +350,7 @@ public class StoreActivity extends Activity {
     }
 
     private File localFileFor(String repoPath) {
-        File dir = new File(getCacheDir(), "store");
-        return new File(dir, repoPath.replace('/', '_'));
+        return ModelScopeStore.localFileFor(new File(getCacheDir(), "store"), repoPath);
     }
 
     // ------------------------------------------------------------ 渲染

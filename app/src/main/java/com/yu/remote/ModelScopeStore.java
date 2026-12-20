@@ -14,6 +14,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.security.MessageDigest;
+import java.util.Locale;
 
 /**
  * 魔搭 ModelScope 公开模型仓库客户端（模型商店数据源）。
@@ -80,6 +81,27 @@ final class ModelScopeStore {
                 conn.disconnect();
             }
         }
+    }
+
+    /**
+     * 仓库路径 → 本地缓存文件名：只取最后一段文件名，不拼接任何父目录 / 路径。
+     * 导入上传（multipart 的 filename）使用的是本地文件名，设备端因此以纯模型文件名作为显示名。
+     */
+    static String localFileName(String repoPath) {
+        if (repoPath == null) {
+            return "";
+        }
+        int slash = repoPath.lastIndexOf('/');
+        return slash >= 0 ? repoPath.substring(slash + 1) : repoPath;
+    }
+
+    /**
+     * 仓库路径 → 本地缓存文件：用路径哈希建子目录（不同分类下的同名模型不冲突），
+     * 文件名保持仓库里的原始模型文件名（仅 basename）。
+     */
+    static File localFileFor(File cacheStoreDir, String repoPath) {
+        File dir = new File(cacheStoreDir, String.format(Locale.US, "%08x", repoPath.hashCode()));
+        return new File(dir, localFileName(repoPath));
     }
 
     /** 拼接公开下载直链；仓库内路径逐段 URL 编码（中文、空格、括号）。 */

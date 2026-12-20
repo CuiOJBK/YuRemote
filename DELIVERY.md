@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.11`，`versionCode = 221` |
+| 版本 | `versionName = 2.1.12`，`versionCode = 222` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,13 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.12 修复模型商店导入模型名被拼接文件夹路径（2.1.12 / 222）
+
+- 根因：`StoreActivity.localFileFor()` 以 `repoPath.replace('/', '_')` 作为本地缓存文件名（如 `三角洲行动_单板大碗rk3588,rknn模型_dawan1202.rknn`），`ApiClient.importModel()` 用 `modelFile.getName()` 作为 multipart `filename` 上传，设备端直接把该名用作模型显示名。
+- 修复：新增 `ModelScopeStore.localFileName()`（只取路径最后一段 basename）与 `ModelScopeStore.localFileFor(cacheStoreDir, repoPath)`（`store/<path hash 8 位>/<basename>`，哈希子目录避免不同分类同名模型冲突，文件名保持原始模型文件名）；`StoreActivity.localFileFor()` 改为调用它。上传 multipart 的 `file` / `labels_file` 文件名随之变为纯文件名。已核对另一导入路径 `AssetBackup.displayName()` 本身只取 DISPLAY_NAME / lastPathSegment，无同类问题。
+- 回归测试：新增 `verify/src/com/yu/remote/StoreNamingTest.java`（14 项断言全 PASS）：basename 提取、不含父目录/下划线拼接、本地文件 getName()==模型文件名、跨分类同名不冲突、labels 文件名、`.engine` 等。
+- 真机验证（NX629J，2.1.12/222）：商店筛选格式 RKNN → 下载 `dawan1202.rknn`（11.1 MB，含 `dawan1202类别.txt`）→ 确认框显示「确认导入「dawan1202.rknn」到设备？」→ 导入成功，设备 `/api/state` 新增 `id=dawan1202`、`display_name=dawan1202.rknn`、`file_name=dawan1202.rknn`、`game_profile=三角洲行动`；导入成功后本地文件已删（列表恢复「下载」），无崩溃。测试模型 `dawan1202` 已从设备删除（设备保留用户此前导入的旧错名模型 `rk3588_rknn_______dawan1202`，未动）。
 
 ## 2.11 首页与商店文案调整（2.1.11 / 221）
 
