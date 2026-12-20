@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
     private static final int LOG_MAX_LINES = 40;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** 模型商店打开前的连接校验进行中，避免重复点击触发多次校验。 */
+    private boolean storeChecking;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     /** 网络请求用独立线程池，避免和轻量本地任务互相堵。 */
     private final ExecutorService netPool = Executors.newFixedThreadPool(3);
@@ -766,6 +768,46 @@ public class MainActivity extends Activity {
     }
 
     /** 模型选择弹窗：按游戏名分组，只显示模型名。 */
+    /**
+     * 打开模型商店前先校验是否已连接 YU 系统后台（GET /api/state）：
+     * 校验失败则不进入商店并弹窗提示用户；校验通过才启动 StoreActivity。
+     */
+    private void openModelStore() {
+        if (storeChecking) {
+            return;
+        }
+        storeChecking = true;
+        toast("正在校验设备连接…");
+        final ApiClient active = client;
+        netPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    active.state();
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            storeChecking = false;
+                            startActivity(new Intent(MainActivity.this, StoreActivity.class));
+                        }
+                    });
+                } catch (final ApiClient.ApiException e) {
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            storeChecking = false;
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle("无法打开模型商店")
+                                    .setMessage("未连接 YU 系统后台：" + e.getMessage())
+                                    .setPositiveButton(R.string.action_confirm_done, null)
+                                    .show();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     private void showModelPicker() {
         JSONObject payload = lastPayload;
         if (payload == null) {
@@ -776,7 +818,17 @@ public class MainActivity extends Activity {
         org.json.JSONArray models = payload.optJSONArray("models");
         if (models == null || models.length() == 0) {
             quickConfigSlot = null;
-            toast("设备上没有可用模型");
+            new AlertDialog.Builder(this)
+                    .setTitle("设备上没有可用模型")
+                    .setMessage("可以到模型商店下载并导入模型。")
+                    .setNegativeButton(R.string.action_cancel, null)
+                    .setPositiveButton(R.string.title_model_store, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            openModelStore();
+                        }
+                    })
+                    .show();
             return;
         }
 
@@ -866,6 +918,14 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 dialog.dismiss();
+            }
+        });
+
+        content.findViewById(R.id.pickerStoreButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                openModelStore();
             }
         });
 

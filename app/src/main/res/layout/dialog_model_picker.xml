@@ -129,10 +129,21 @@
         </ScrollView>
 
         <TextView
-            android:id="@+id/pickerCancel"
+            android:id="@+id/pickerStoreButton"
             android:layout_width="match_parent"
             android:layout_height="42dp"
             android:layout_marginTop="12dp"
+            android:background="@drawable/bg_button_ghost"
+            android:gravity="center"
+            android:text="@string/title_model_store"
+            android:textColor="?attr/yu_accent"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/pickerCancel"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
             android:text="@string/action_cancel"

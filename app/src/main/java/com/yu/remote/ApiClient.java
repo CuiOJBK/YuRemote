@@ -6,6 +6,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -416,6 +418,141 @@ public final class ApiClient {
     /** 清空黑名单。 */
     public JSONObject lanBlockClear() throws ApiException {
         return request("DELETE", "/api/system/lan-blocklist");
+    }
+
+    // ------------------------------------------------------------ 模型导入（multipart/form-data）
+
+    /**
+     * POST /api/models/import（multipart/form-data）。
+     * 字段与网页端 modelImportForm 一致：model_type、game_profile、file、labels_file（可选）。
+     * ONNX 上传后由设备现场转 RKNN，读超时放宽到 10 分钟；其余类型 2 分钟。
+     */
+    public JSONObject importModel(File modelFile, String modelType, String gameProfile,
+                                  File labelsFile, Progress progress) throws ApiException {
+        if (modelFile == null || !modelFile.isFile()) {
+            throw new ApiException(0, "模型文件不存在");
+        }
+        HttpURLConnection conn = null;
+        try {
+            String target = endpoint();
+            String boundary = "----YuRemoteStore" + System.currentTimeMillis();
+            byte[] partModelType = multipartField(boundary, "model_type",
+                    modelType == null ? "" : modelType);
+            byte[] partGame = multipartField(boundary, "game_profile",
+                    gameProfile == null || gameProfile.isEmpty() ? "generic" : gameProfile);
+            byte[] partFileHead = multipartFileHead(boundary, "file", modelFile.getName(),
+                    "application/octet-stream");
+            byte[] partLabelsHead = labelsFile == null ? null
+                    : multipartFileHead(boundary, "labels_file", labelsFile.getName(), "text/plain");
+            byte[] crlf = "\r\n".getBytes(StandardCharsets.UTF_8);
+            byte[] tail = ("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+
+            long modelLen = modelFile.length();
+            long labelsLen = labelsFile == null ? 0L : labelsFile.length();
+            long total = partModelType.length + partGame.length + partFileHead.length + modelLen
+                    + crlf.length + tail.length;
+            if (labelsFile != null) {
+                total += partLabelsHead.length + labelsLen + crlf.length;
+            }
+
+            conn = (HttpURLConnection) new URL(target + "/api/models/import").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(5000);
+            conn.setDoOutput(true);
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(false);
+            conn.setFixedLengthStreamingMode(total);
+            conn.setReadTimeout("onnx".equalsIgnoreCase(modelType) ? 600000 : 120000);
+            conn.setRequestProperty("Accept", "application/json, */*");
+            conn.setRequestProperty("User-Agent", userAgent);
+            conn.setRequestProperty("Origin", target);
+            conn.setRequestProperty("Referer", target + "/");
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+
+            long dataTotal = modelLen + labelsLen;
+            long done = 0L;
+            long[] throttle = new long[]{0L};
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(partModelType);
+                out.write(partGame);
+                if (labelsFile != null) {
+                    out.write(partLabelsHead);
+                    done = writeFileTo(out, labelsFile, done, dataTotal, progress, throttle);
+                    out.write(crlf);
+                }
+                out.write(partFileHead);
+                done = writeFileTo(out, modelFile, done, dataTotal, progress, throttle);
+                out.write(crlf);
+                out.write(tail);
+                out.flush();
+            }
+
+            int code = conn.getResponseCode();
+            InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String body = readAll(stream);
+            JSONObject envelope = null;
+            try {
+                envelope = new JSONObject(body);
+            } catch (JSONException ignored) {
+                // 非 JSON 响应按 HTTP 状态码处理
+            }
+            boolean ok = envelope != null ? envelope.optBoolean("ok", code / 100 == 2) : code / 100 == 2;
+            if (code / 100 != 2 || !ok) {
+                String message = envelope != null ? envelope.optString("error", "") : "";
+                if (message.isEmpty()) {
+                    message = "HTTP " + code + (body.isEmpty() ? "" : " · " + snippet(body));
+                }
+                throw new ApiException(code, message);
+            }
+            JSONObject data = envelope != null ? envelope.optJSONObject("data") : null;
+            return data != null ? data : new JSONObject();
+        } catch (ApiException e) {
+            throw e;
+        } catch (java.net.SocketTimeoutException e) {
+            invalidateResolution();
+            throw new ApiException(0, "导入超时，请确认设备在线后重试");
+        } catch (java.net.ConnectException e) {
+            invalidateResolution();
+            throw new ApiException(0, "无法连接后台，请检查地址与端口");
+        } catch (IOException e) {
+            throw new ApiException(0, "导入失败：" + e.getMessage());
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private static byte[] multipartField(String boundary, String name, String value) {
+        return ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name
+                + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] multipartFileHead(String boundary, String name, String filename,
+                                           String contentType) {
+        String safe = filename == null ? "file" : filename.replace("\"", "_")
+                .replace("\r", "").replace("\n", "");
+        return ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name
+                + "\"; filename=\"" + safe + "\"\r\nContent-Type: " + contentType
+                + "\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static long writeFileTo(OutputStream out, File file, long done, long total,
+                                    Progress progress, long[] throttle) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+                done += n;
+                long now = System.currentTimeMillis();
+                if (progress != null && (now - throttle[0] >= 120 || done >= total)) {
+                    throttle[0] = now;
+                    progress.onProgress(done, total);
+                }
+            }
+        }
+        return done;
     }
 
     private JSONObject request(String method, String path) throws ApiException {

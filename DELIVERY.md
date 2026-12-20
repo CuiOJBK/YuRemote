@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 2.1.5`，`versionCode = 215` |
+| 版本 | `versionName = 2.1.6`，`versionCode = 216` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,18 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 2.6 模型商店（2.1.6 / 216）
+
+按方案 4（魔搭 ModelScope）实现模型商店，数据源为公开仓库 `C995411602/yu_models_yolo_onnx`（分类目录：`Apex 英雄/`、`失控进化/`）。
+
+- 入口：「切换模型」弹窗底部新增「模型商店」按钮；设备无可用模型时也弹出可进入模型商店的提示。
+- 连接校验：`MainActivity.openModelStore()` 先 `GET /api/state` 校验 YU 系统后台，失败弹窗「无法打开模型商店 / 未连接 YU 系统后台：…」不进入；`StoreActivity` 自身 `onCreate` 也会先校验（失败只显示错误 + 重试，不展示商店内容）。
+- 目录：新增 `ModelScopeStore`（`GET /api/v1/models/{repo}/repo/files?Revision=master&Recursive=true`，公开无登录态），按 `Path` 首段分类，筛 `.rknn/.onnx/.hef`，自动配对同目录 `<同名>类别.txt` 作为 `labels_file`。
+- 下载：`ModelScopeStore.download` 流式写 `.part` → 校验 Size + SHA-256 → 改名；失败/取消清理 `.part`。严格串行：同一时间只允许一个下载，下载中所有按钮禁用并显示进度。
+- 导入：`ApiClient.importModel()` 手写 multipart/form-data（`model_type`/`game_profile`/`file`/`labels_file`）POST `/api/models/import`；设备运行推理时先 `stop()` 等停止；ONNX 读超时 10 分钟。
+- 导入成功自动删除已下载的模型文件（含配对类别文件），按钮回到「下载」；失败保留文件可重试并提示错误。
+- 真机验证（NX629J）：从「切换模型 → 模型商店」进入，显示 2 个分类 2 个模型；两个 ONNX 均下载成功并通过 SHA-256 校验，按钮变「导入」；导入 `APEX_YOLOV8_S_256_FP32.onnx` 成功（设备 ONNX→RKNN 转换成功，模型列表 12→13，新增 `Apex 英雄_APEX_YOLOV8_S_256_FP32.rknn`，分组「Apex 英雄」），导入成功后本地下载文件已删除（重进商店该条目恢复为「下载」）；关闭 Wi-Fi 后点「模型商店」弹出「无法打开模型商店 / 未连接 YU 系统后台：无法连接后台，请检查地址与端口」，不进入商店；恢复 Wi-Fi 后首页正常。
 
 ## 2.5 有线网络改内联展示（2.1.5 / 215）
 

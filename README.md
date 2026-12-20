@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `2.1.1`（versionCode 211） |
+| 当前版本 | `2.1.6`（versionCode 216） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34 |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YuRemote.apk`（约 95 MB，内置 GeckoView 内核） |
@@ -21,6 +21,7 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 - **启动 / 停止**：单按钮切换，下发 `POST /api/control/start` 或 `/stop`，立即回读状态
 - **重启 / 关机**：二次确认后调用 `POST /api/system/reboot` / `/poweroff`；重启期间显示等待并自动恢复（最长 120 秒），关机后需手动上电
 - **切换模型**：按游戏分组列出模型，当前项高亮，点选即 `POST /api/models/select`
+- **模型商店**：数据源为魔搭 ModelScope 公开仓库（`C995411602/yu_models_yolo_onnx`），按分类目录展示可导入模型；进入前校验 YU 系统后台连接，下载严格串行并校验 SHA-256，下载完成后点「导入」走 `POST /api/models/import`（multipart，含类别文件），导入成功后自动删除已下载文件
 - **状态轮询**：每 1500 ms 读取 `GET /api/state`，展示运行状态、当前模型、推理/采集帧率、端到端延迟、授权、最后错误
 - **局域网黑名单**：查看 / 扫描设备 / 拉黑 / 清除，与设备端 iptables 状态同步；入口在「Wi-Fi 配置 → 局域网黑名单」
 
