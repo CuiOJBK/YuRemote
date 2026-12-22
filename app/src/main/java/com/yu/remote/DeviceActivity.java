@@ -1,24 +1,32 @@
 package com.yu.remote;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,6 +43,7 @@ public class DeviceActivity extends Activity {
     private static final String PREFS = "yu_remote";
     private static final String KEY_BASE = "base_url";
     private static final int REQUEST_ASSET_FILE = 2001;
+    private static final int REQUEST_UPLOAD_FILE = 2002;
     private static final long POLL_INTERVAL_MS = 3000L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -51,7 +60,25 @@ public class DeviceActivity extends Activity {
     private View exportAssetsButton;
     private View importAssetsButton;
 
+    // 资产包上传到魔搭仓库（方案 A）
+    private View uploadAssetsButton;
+    private View uploadConfigButton;
+    private View uploadProgressBox;
+    private TextView uploadProgressText;
+    private ProgressBar uploadProgressBar;
+    private TextView uploadCancelButton;
+    private boolean uploadPreparing;
+    private boolean uploadDeleteLocalOnSuccess;
+    private final BundleUploadManager.Listener uploadListener = new BundleUploadManager.Listener() {
+        @Override
+        public void onUploadStateChanged(BundleUploadManager.State state) {
+            renderUploadState(state);
+        }
+    };
+
     private boolean assetBusy;
+    /** 已写入操作日志的最近一次上传结果（避免 onResume 恢复显示时重复记日志）。 */
+    private BundleUploadManager.Result lastLoggedUploadResult;
     private boolean polling;
     private Dialog simDialog;
     private Dialog exportDoneDialog;
@@ -87,6 +114,12 @@ public class DeviceActivity extends Activity {
         logPanel.attach(logView);
         exportAssetsButton = findViewById(R.id.exportAssetsButton);
         importAssetsButton = findViewById(R.id.importAssetsButton);
+        uploadAssetsButton = findViewById(R.id.uploadAssetsButton);
+        uploadConfigButton = findViewById(R.id.uploadConfigButton);
+        uploadProgressBox = findViewById(R.id.uploadProgressBox);
+        uploadProgressText = (TextView) findViewById(R.id.uploadProgressText);
+        uploadProgressBar = (ProgressBar) findViewById(R.id.uploadProgressBar);
+        uploadCancelButton = (TextView) findViewById(R.id.uploadCancelButton);
 
         statusDetail.setText(client.baseUrl());
 
@@ -117,6 +150,24 @@ public class DeviceActivity extends Activity {
             }
         });
 
+        uploadConfigButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(DeviceActivity.this, BundleUploadConfigActivity.class));
+            }
+        });
+        uploadAssetsButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startPickUploadAsset();
+            }
+        });
+        uploadCancelButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                BundleUploadManager.get().cancel();
+            }
+        });
     }
 
     @Override
@@ -125,12 +176,16 @@ public class DeviceActivity extends Activity {
         polling = true;
         main.removeCallbacks(pollTask);
         main.post(pollTask);
+        // 上传在进程级单例中执行：回到页面时恢复进度/结果显示（切后台继续上传）
+        BundleUploadManager.get().addListener(uploadListener);
+        renderUploadState(BundleUploadManager.get().snapshot());
     }
 
     @Override
     protected void onPause() {
         polling = false;
         main.removeCallbacks(pollTask);
+        BundleUploadManager.get().removeListener(uploadListener);
         super.onPause();
     }
 
@@ -368,12 +423,17 @@ public class DeviceActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_ASSET_FILE || resultCode != RESULT_OK || data == null) {
+        if (resultCode != RESULT_OK || data == null) {
             return;
         }
         Uri uri = data.getData();
-        if (uri != null) {
+        if (uri == null) {
+            return;
+        }
+        if (requestCode == REQUEST_ASSET_FILE) {
             startImportAssets(uri);
+        } else if (requestCode == REQUEST_UPLOAD_FILE) {
+            onUploadAssetPicked(uri);
         }
     }
 
@@ -463,6 +523,399 @@ public class DeviceActivity extends Activity {
         assetBusy = false;
         dismissSimDialog();
         setActionButtonsEnabled(true);
+    }
+
+    // ------------------------------------------------------------ 资产包上传到魔搭仓库（方案 A）
+
+    /** 设备管理页「上传本机资产包」：先查配置（8.1），未配置跳配置页且不发起网络请求，再选文件。 */
+    private void startPickUploadAsset() {
+        if (BundleUploadManager.get().isRunning() || uploadPreparing) {
+            toast(getString(R.string.upload_busy));
+            return;
+        }
+        BundleUploadConfig.Config cfg = BundleUploadConfig.load(this);
+        if (TextUtils.isEmpty(cfg.repoId) || TextUtils.isEmpty(cfg.token)
+                || BundleUploadRules.parseRepoId(cfg.repoId) == null) {
+            toast(getString(R.string.upload_need_config));
+            startActivity(new Intent(DeviceActivity.this, BundleUploadConfigActivity.class));
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, REQUEST_UPLOAD_FILE);
+        } catch (RuntimeException e) {
+            toast(getString(R.string.upload_pick_none));
+        }
+    }
+
+    /** 文件选择器回传：读取文件名/大小并做前置校验（8.8），随后进入设备状态检查。 */
+    private void onUploadAssetPicked(final Uri uri) {
+        if (BundleUploadManager.get().isRunning() || uploadPreparing) {
+            toast(getString(R.string.upload_busy));
+            return;
+        }
+        String name = null;
+        long size = -1;
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int ni = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (ni >= 0) {
+                    name = cursor.getString(ni);
+                }
+                int si = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (si >= 0 && !cursor.isNull(si)) {
+                    size = cursor.getLong(si);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // 部分文件提供方不支持查询
+        }
+        if (name == null || name.isEmpty()) {
+            String last = uri.getLastPathSegment();
+            name = last == null ? "" : last.substring(last.lastIndexOf('/') + 1);
+        }
+        if (size < 0) {
+            try (android.content.res.AssetFileDescriptor fd =
+                         getContentResolver().openAssetFileDescriptor(uri, "r")) {
+                if (fd != null) {
+                    size = fd.getLength();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (size < 0) {
+            showUploadMessage(getString(R.string.upload_pick_invalid, "无法读取文件大小"));
+            return;
+        }
+        final String fileName = name;
+        final long fileSize = size;
+        String err = BundleUploadRules.validateLocalFile(fileName, fileSize);
+        if (err != null) {
+            showUploadMessage(getString(R.string.upload_pick_invalid, err));
+            return;
+        }
+        // Q9：仅「导出目录/导出命名」的资产包在成功后删除；用户自选的其他文件默认保留（B2 默认）
+        uploadDeleteLocalOnSuccess = isExportAssetFile(uri, fileName);
+        precheckDeviceAndAsk(uri, fileName, fileSize);
+    }
+
+    /** 导出文件判定：资产包-*.assets 命名，或文档路径位于 Download/YUv2资产包/。 */
+    private boolean isExportAssetFile(Uri uri, String name) {
+        if (name != null && name.startsWith("资产包-")) {
+            return true;
+        }
+        if (uri == null) {
+            return false;
+        }
+        String text = uri.toString();
+        return text.contains("YUv2资产包") || text.contains("YUv2%E8%B5%84%E4%BA%A7%E5%8C%85");
+    }
+
+    /** 设备状态检查（8.2 / 8.4）：离线或读取失败中止；运行中拦截并提示先停止。 */
+    private void precheckDeviceAndAsk(final Uri uri, final String fileName, final long fileSize) {
+        uploadPreparing = true;
+        showUploadPreparing(R.string.upload_preparing);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String error = null;
+                boolean running = false;
+                try {
+                    JSONObject state = client.state();
+                    running = BundleUploadRules.isDeviceRunning(state);
+                } catch (ApiClient.ApiException e) {
+                    error = getString(R.string.upload_device_state_failed, e.getMessage());
+                }
+                final String finalError = error;
+                final boolean finalRunning = running;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        uploadPreparing = false;
+                        hideUploadBox();
+                        if (isFinishing()) {
+                            return;
+                        }
+                        if (finalError != null) {
+                            showUploadMessage(finalError);
+                            return;
+                        }
+                        if (finalRunning) {
+                            showUploadMessage(getString(R.string.upload_device_running));
+                            return;
+                        }
+                        showPrivacyDialog(uri, fileName, fileSize);
+                    }
+                });
+            }
+        }, "bundle-upload-precheck").start();
+    }
+
+    /** 隐私提示（Q12）：确认按钮强制 3 秒倒计时后才可点击。 */
+    private void showPrivacyDialog(final Uri uri, final String fileName, final long fileSize) {
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.upload_privacy_title)
+                .setMessage(R.string.upload_privacy_message)
+                .setNegativeButton(R.string.upload_privacy_cancel, null)
+                .setPositiveButton(R.string.upload_continue, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        startRepoPrecheck(uri, fileName, fileSize);
+                    }
+                })
+                .create();
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface d) {
+                final Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                positive.setEnabled(false);
+                positive.setText(getString(R.string.upload_countdown, 3));
+                main.postDelayed(new Runnable() {
+                    int remain = 3;
+
+                    @Override
+                    public void run() {
+                        if (!dialog.isShowing()) {
+                            return;
+                        }
+                        remain--;
+                        if (remain > 0) {
+                            positive.setText(getString(R.string.upload_countdown, remain));
+                            main.postDelayed(this, 1000L);
+                        } else {
+                            positive.setText(R.string.upload_continue);
+                            positive.setEnabled(true);
+                        }
+                    }
+                }, 1000L);
+            }
+        });
+        dialog.show();
+    }
+
+    /** 取实时设备码（8.2 / 8.3）→ 仓库可见性检查（8.6）→ 同名检查（8.7）。 */
+    private void startRepoPrecheck(final Uri uri, final String fileName, final long fileSize) {
+        uploadPreparing = true;
+        showUploadPreparing(R.string.upload_preparing);
+        final BundleUploadConfig.Config cfg = BundleUploadConfig.load(this);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String error = null;
+                String deviceCode = null;
+                try {
+                    deviceCode = client.deviceCode();
+                } catch (ApiClient.ApiException e) {
+                    error = getString(R.string.upload_device_code_failed, e.getMessage());
+                }
+                if (error == null) {
+                    error = BundleUploadRules.validateDeviceCode(deviceCode);
+                }
+                List<String> paths = null;
+                if (error == null) {
+                    try {
+                        int visibility = ModelScopeWriteClient.getRepoVisibility(cfg.repoId, cfg.token);
+                        if (visibility != ModelScopeWriteClient.VISIBILITY_PRIVATE) {
+                            error = getString(R.string.upload_public_repo);
+                        }
+                    } catch (ModelScopeWriteClient.WriteException e) {
+                        error = e.getMessage();
+                    }
+                }
+                if (error == null) {
+                    try {
+                        paths = ModelScopeWriteClient.listRepoPaths(cfg.repoId, cfg.token);
+                    } catch (ModelScopeWriteClient.WriteException e) {
+                        error = e.getMessage();
+                    }
+                }
+                final String finalError = error;
+                final String finalCode = deviceCode;
+                final List<String> finalPaths = paths;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        uploadPreparing = false;
+                        if (isFinishing()) {
+                            hideUploadBox();
+                            return;
+                        }
+                        if (finalError != null) {
+                            hideUploadBox();
+                            showUploadMessage(finalError);
+                            return;
+                        }
+                        String target = BundleUploadRules.targetPath(finalCode, fileName);
+                        if (finalPaths != null && finalPaths.contains(target)) {
+                            hideUploadBox();
+                            showDuplicateDialog(uri, fileName, fileSize, finalCode, cfg, finalPaths);
+                            return;
+                        }
+                        beginUpload(uri, fileName, fileSize, finalCode, cfg);
+                    }
+                });
+            }
+        }, "bundle-upload-repo-check").start();
+    }
+
+    /** 同名文件（8.7 / Q10）：弹窗提示，由用户选择重命名或取消，不静默覆盖。 */
+    private void showDuplicateDialog(final Uri uri, final String fileName, final long fileSize,
+                                     final String deviceCode, final BundleUploadConfig.Config cfg,
+                                     final List<String> existingPaths) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.upload_duplicate_title)
+                .setMessage(getString(R.string.upload_duplicate_message,
+                        BundleUploadRules.targetPath(deviceCode, fileName)))
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.upload_rename, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        showRenameDialog(uri, fileName, fileSize, deviceCode, cfg, existingPaths);
+                    }
+                })
+                .show();
+    }
+
+    /** 重命名上传文件：只改仓库目标文件名，本地文件不改名、内容不变。 */
+    private void showRenameDialog(final Uri uri, final String fileName, final long fileSize,
+                                  final String deviceCode, final BundleUploadConfig.Config cfg,
+                                  final List<String> existingPaths) {
+        final EditText input = new EditText(this);
+        input.setText(fileName);
+        input.setSingleLine(true);
+        input.setSelection(input.getText().length());
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.upload_rename_title)
+                .setView(input)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.upload_rename_confirm, null)
+                .create();
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface d) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                String newName = input.getText().toString().trim();
+                                String err = BundleUploadRules.validateTargetFileName(newName);
+                                if (err != null) {
+                                    toast(getString(R.string.upload_rename_invalid, err));
+                                    return;
+                                }
+                                if (existingPaths.contains(
+                                        BundleUploadRules.targetPath(deviceCode, newName))) {
+                                    toast(getString(R.string.upload_rename_duplicate));
+                                    return;
+                                }
+                                dialog.dismiss();
+                                beginUpload(uri, newName, fileSize, deviceCode, cfg);
+                            }
+                        });
+            }
+        });
+        dialog.show();
+    }
+
+    /** 启动后台上传（BundleUploadManager 单例；进度/结果通过 onUploadStateChanged 回传）。 */
+    private void beginUpload(final Uri uri, final String targetFileName, final long fileSize,
+                             final String deviceCode, final BundleUploadConfig.Config cfg) {
+        boolean started = BundleUploadManager.get().start(this, cfg.repoId, cfg.token, uri,
+                targetFileName, fileSize, deviceCode, uploadDeleteLocalOnSuccess);
+        if (!started) {
+            toast(getString(R.string.upload_busy));
+            return;
+        }
+        log("开始上传资产包到魔搭仓库：" + cfg.repoId);
+        renderUploadState(BundleUploadManager.get().snapshot());
+    }
+
+    private void showUploadPreparing(int textRes) {
+        uploadProgressBox.setVisibility(View.VISIBLE);
+        uploadProgressBar.setProgress(0);
+        uploadProgressText.setText(textRes);
+        uploadCancelButton.setVisibility(View.GONE);
+        refreshUploadButtons();
+    }
+
+    private void hideUploadBox() {
+        uploadProgressBox.setVisibility(View.GONE);
+        refreshUploadButtons();
+    }
+
+    private void refreshUploadButtons() {
+        boolean running = BundleUploadManager.get().isRunning();
+        setButtonEnabled(uploadAssetsButton, !running && !uploadPreparing);
+        setButtonEnabled(uploadConfigButton, !running);
+    }
+
+    /** 上传状态/结果显示（后台上传与会话恢复共用）。 */
+    private void renderUploadState(BundleUploadManager.State st) {
+        if (uploadProgressBox == null) {
+            return;
+        }
+        if (!st.running && st.result == null) {
+            uploadProgressBox.setVisibility(View.GONE);
+            refreshUploadButtons();
+            return;
+        }
+        uploadProgressBox.setVisibility(View.VISIBLE);
+        if (st.running) {
+            uploadProgressBar.setProgress(st.progress);
+            uploadProgressText.setText(st.message);
+            uploadCancelButton.setVisibility(View.VISIBLE);
+            uploadCancelButton.setEnabled(true);
+            uploadCancelButton.setText(R.string.upload_cancel);
+            refreshUploadButtons();
+            return;
+        }
+        BundleUploadManager.Result r = st.result;
+        uploadCancelButton.setVisibility(View.GONE);
+        if (r.ok) {
+            uploadProgressBar.setProgress(100);
+            StringBuilder sb = new StringBuilder(getString(R.string.upload_success_summary,
+                    r.repoId, r.targetPath, BundleUploadManager.formatSize(r.sizeBytes)));
+            sb.append("\n");
+            if (r.localDeleteRequested) {
+                sb.append(getString(r.localDeleted
+                        ? R.string.upload_local_deleted : R.string.upload_local_delete_failed));
+            } else {
+                sb.append(getString(R.string.upload_local_kept));
+            }
+            uploadProgressText.setText(sb.toString());
+            if (r != lastLoggedUploadResult) {
+                lastLoggedUploadResult = r;
+                log("上传成功：" + r.repoId + "/" + r.targetPath);
+            }
+        } else if (r.cancelled) {
+            uploadProgressBar.setProgress(0);
+            uploadProgressText.setText(R.string.upload_cancelled);
+            if (r != lastLoggedUploadResult) {
+                lastLoggedUploadResult = r;
+                log("已取消上传资产包");
+            }
+        } else {
+            uploadProgressBar.setProgress(0);
+            uploadProgressText.setText(getString(R.string.upload_failed, r.errorMessage));
+            if (r != lastLoggedUploadResult) {
+                lastLoggedUploadResult = r;
+                log("上传失败：" + r.errorMessage);
+            }
+        }
+        refreshUploadButtons();
+    }
+
+    private void showUploadMessage(String message) {
+        if (isFinishing()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.upload_progress_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.action_confirm_done, null)
+                .show();
     }
 
     // ------------------------------------------------------------ 对话框与工具

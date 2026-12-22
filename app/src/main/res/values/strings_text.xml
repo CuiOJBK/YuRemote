@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.0</string>
+    <string name="app_version">v3.0.1</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>
@@ -245,4 +245,71 @@
     <string name="store_section_folders">文件夹</string>
     <string name="store_section_models">模型</string>
     <string name="store_folder_model_count">%1$d 个模型</string>
+    <!-- 资产包上传到魔搭仓库（方案 A） -->
+    <string name="title_bundle_upload_config">魔搭上传设置</string>
+    <string name="bundle_upload_repo_label">魔搭仓库 ID</string>
+    <string name="bundle_upload_repo_hint">用户名/仓库名，例如 your_name/yu_asset_bundles</string>
+    <string name="bundle_upload_token_label">访问令牌</string>
+    <string name="bundle_upload_token_hint">魔搭访问令牌（ms- 开头）</string>
+    <string name="bundle_upload_remember">记住访问令牌（明文保存到本机）</string>
+    <string name="bundle_upload_security_hint">访问令牌等同账号密码，仅保存在本机 Download/YUv2资产包/ 下的配置文件（不加密），请勿分享该文件夹。仅支持上传到私有仓库。</string>
+    <string name="bundle_upload_save">保存配置</string>
+    <string name="bundle_upload_clear">清除配置</string>
+    <string name="bundle_upload_create_repo">一键创建仓库（私有）</string>
+    <string name="bundle_upload_creating_repo">正在创建仓库…</string>
+    <string name="bundle_upload_repo_created">仓库创建成功：%1$s（私有）</string>
+    <string name="bundle_upload_repo_invalid">仓库 ID 格式应为 用户名/仓库名</string>
+    <string name="bundle_upload_token_required">请填写访问令牌</string>
+    <string name="bundle_upload_saved">上传配置已保存</string>
+    <string name="bundle_upload_cleared">已清除上传配置</string>
+    <string name="bundle_upload_clear_confirm_title">清除上传配置</string>
+    <string name="bundle_upload_clear_confirm_msg">确认清除上传配置？将删除已保存的仓库 ID 与访问令牌。</string>
+    <string name="bundle_upload_status_empty">当前未配置上传仓库与访问令牌</string>
+    <string name="bundle_upload_status_saved">当前配置：%1$s</string>
+    <string name="bundle_upload_status_session">当前配置：%1$s（令牌仅本次会话有效）</string>
+    <string name="action_upload_assets">上传本机资产包</string>
+    <string name="action_upload_config">魔搭上传设置</string>
+    <string name="upload_progress_title">资产包上传</string>
+    <string name="upload_busy">正在上传中，请等待完成</string>
+    <string name="upload_preparing">正在检查设备状态…</string>
+    <string name="upload_need_config">请先配置魔搭仓库 ID 与访问令牌</string>
+    <string name="upload_device_state_failed">无法读取设备状态：%1$s</string>
+    <string name="upload_device_running">设备正在运行，请先停止运行后再上传</string>
+    <string name="upload_device_code_failed">设备码获取失败：%1$s</string>
+    <string name="upload_public_repo">仅支持上传到私有仓库，请先将仓库设为私有后再上传</string>
+    <string name="upload_uploading_fmt">正在上传 %1$d%% · %2$s</string>
+    <string name="upload_waiting">正在准备上传…</string>
+    <string name="upload_cancel">取消上传</string>
+    <string name="upload_cancelled">已取消上传</string>
+    <string name="upload_failed">上传失败：%1$s</string>
+    <string name="upload_success_summary">上传成功
+仓库：%1$s
+目标路径：%2$s
+大小：%3$s</string>
+    <string name="upload_local_deleted">已删除本地导出文件</string>
+    <string name="upload_local_kept">本地原文件已保留</string>
+    <string name="upload_local_delete_failed">本地导出文件未能自动删除，请手动清理</string>
+    <string name="upload_privacy_title">上传前隐私提示</string>
+    <string name="upload_privacy_message">上传前请阅读并确认：
+
+1. 资产包包含设备指纹、加密模型密文、个人预设与标定数据、内网 IP/端口等敏感信息；仅允许上传到你本人的私有魔搭仓库，禁止上传到公开仓库。
+2. 跨设备恢复时，加密模型与其他设备专用预设可能被跳过或无法使用。
+3. 上传成功后，本地导出资产包会被删除；上传失败或取消时本地文件保留，便于重试。
+4. 访问令牌以明文保存在本机 Download/YUv2资产包/ 下的配置文件中（不加密），请勿分享该文件夹。
+5. 目录名使用当前设备的实时设备码，原文件名与文件内容不作任何修改。</string>
+    <string name="upload_continue">继续上传</string>
+    <string name="upload_countdown">请阅读（%1$d）</string>
+    <string name="upload_privacy_cancel">取消</string>
+    <string name="upload_duplicate_title">存在同名文件</string>
+    <string name="upload_duplicate_message">目标位置已存在同名文件：
+%1$s
+
+请重命名后上传，或取消。</string>
+    <string name="upload_rename">重命名</string>
+    <string name="upload_rename_title">重命名上传文件</string>
+    <string name="upload_rename_confirm">确定</string>
+    <string name="upload_rename_invalid">文件名不合法：%1$s</string>
+    <string name="upload_rename_duplicate">仓库中仍存在同名文件，请更换文件名</string>
+    <string name="upload_pick_none">没有可用的文件选择器</string>
+    <string name="upload_pick_invalid">选择的文件无法上传：%1$s</string>
 </resources>

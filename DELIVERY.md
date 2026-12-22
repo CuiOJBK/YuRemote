@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.0`，`versionCode = 300` |
+| 版本 | `versionName = 3.0.1`，`versionCode = 301` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,37 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 3.1 资产包上传到魔搭仓库（方案 A）（3.0.1 / 301）
+
+设备管理页新增「上传本机资产包 → 魔搭（ModelScope）私有仓库」全链路，模型仓库模块（`StoreActivity` / `ModelScopeStore`）零改动。
+
+**新增文件**
+- `BundleUploadRules`：纯规则（可 JVM 测）——本地文件校验（`.assets` 后缀 / 非空 / ≤ `1 GiB + 2 MiB + 128 KiB`）、仓库 ID 解析（`owner/repo`，仅字母数字 `._-`）、目标文件名校验、设备码校验（拒绝空/首尾空白/`/`\`/`..`）、停机判断（`state.running` / `state.status` / `core.status`）、LFS 阈值（> 64 KiB 走 LFS，否则 inline base64）、提交信息 `add: <文件名> [<设备码>]`、目标路径 `<设备码>/<文件名>`、配置 JSON 编解码（`remember=false` 不写令牌）。
+- `BundleUploadConfig`：配置存 `Download/YUv2资产包/yu_asset_upload_config.json`（明文、不加密）；「记住」关闭时令牌仅存进程内 `sessionToken`，不落盘。
+- `ModelScopeWriteClient`：按 Q1 实测协议手写写链路——`GET /api/v1/users/info` 校验令牌；`GET /api/v1/models/{repo}` 取 `Data.Visibility`（1=私有）；`POST /api/v1/models` 建仓（`Visibility:1`、`Apache-2.0`）；`GET .../repo/files?Revision=master&Recursive=true` 列文件；LFS `objects/batch` → `PUT`（Bearer + `m_session_id` Cookie、`X-Request-ID`、流式、每 64 KiB 检查取消）→ `commit` lfs action；小文件 inline base64 commit；取消后若已提交则 `commit delete` 清理；错误分类 `TOKEN_INVALID / NO_PERMISSION / REPO_NOT_FOUND / PUBLIC_REPO / NAME_EXISTS / RATE_LIMIT / SERVER / NETWORK / CANCELLED / OTHER`，文案中的令牌替换为 `***`；手写 Base64（minSdk 21 无 `java.util.Base64`）。
+- `BundleUploadManager`：进程级上传单例（后台线程、运行中拒绝重复发起、切后台/换页面继续、`snapshot()` 供 `onResume` 恢复进度与结果）；成功删除本地导出文件（依次尝试 `file://` 直删、`DocumentsContract.deleteDocument`、`ContentResolver.delete`、MediaStore Downloads 同目录同名条目、公共下载目录兜底；用户手工放入、非本应用导出的文件删不掉时提示手动清理）。
+- `BundleUploadConfigActivity` + `activity_bundle_upload_config.xml`：仓库 ID（初始为空不预填）、访问令牌（密码输入框）、记住开关、保存、清除（二次确认）、「一键创建仓库（私有）」、安全提示与当前配置状态（`v3.0.1` 起首页展示版本号同步）。
+- `verify/src/com/yu/remote/BundleUploadRulesTest.java`（41 项）、`ModelScopeWriteClientTest.java`（8 项），与既有 `StoreNamingTest`（14 项）、`StoreCleanupTest`（10 项）合计 73 项全 PASS。
+
+**修改文件**
+- `DeviceActivity` + `activity_device.xml`：资产卡新增「上传本机资产包」「魔搭上传设置」按钮；上传进度/结果卡片（进度条 + 取消上传）；流程：未配置→toast 并跳配置页（不发网络请求）→ 系统文件选择器 → 文件校验 → `client.state()` 停机检查（失败中止）→ 隐私弹窗（确认按钮强制 3 秒倒计时）→ 实时 `client.deviceCode()` 校验 → 仓库必须私有（`Visibility != 1` 拦截「仅支持上传到私有仓库，请先将仓库设为私有后再上传」）→ 同名检查弹窗（取消 / 重命名，不静默覆盖；重命名只改仓库目标文件名、不改本地文件）→ `BundleUploadManager.start` → 进度/成功摘要（仓库 / 目标路径 / 大小 / 本地删除状态）/取消/失败；`onResume` 恢复状态；结果日志去重。
+- `AndroidManifest.xml` 注册 `BundleUploadConfigActivity`；`proguard-rules.pro` 加 `-keep`；`strings_text.xml` 新增约 40 条上传文案并把 `app_version` 改为 `v3.0.1`；`app/build.gradle` `versionName 3.0.1`。
+
+**真机验证（NX629J，3.0.1/301，临时私有仓库 `C995411602/yu_asset_upload_test_tmp`）**
+- 未配置点击上传 → 跳配置页、仓库与令牌输入框为空；保存后写入 `Download/YUv2资产包/yu_asset_upload_config.json`（含 `repo_id/access_token/remember`）。
+- 正常上传：81.92 KB `.assets` → 仓库出现 `<设备码>/原文件名.assets`，下载后 sha256 与本地一致（`69a6f8…b00b`）；106 MB 与 200 MB 走 LFS 逐块进度；1 KB 走 inline；成功后本地导出文件自动删除（`DocumentsContract.deleteDocument` 或 MediaStore 删除），界面显示「已删除本地导出文件」。
+- 切后台/换页继续：上传 200 MB 途中进入控制中心再返回，进度从 3% 继续到 100% 并成功。
+- 取消：200 MB 上传至 82% 取消 → 界面「已取消上传」、本地文件保留、仓库无该文件残留。
+- 断网：上传 3% 时关闭 Wi-Fi → 「上传失败：上传中断：网络异常，请检查网络后重试」，本地文件保留，恢复网络后可重试。
+- 同名：再次上传已存在同名文件 → 弹「存在同名文件」→「重命名上传文件」改为 `renamed-033000.assets` → 上传成功（原文件保留，新文件新增）。
+- 公开仓库：配置指向公开仓库 → 弹「仅支持上传到私有仓库，请先将仓库设为私有后再上传」；无效令牌 → 「访问令牌无效或已过期，请重新填写」；不存在的仓库 → 「仓库不存在，请检查仓库 ID 是否填写正确」。
+- 用户自选其他文件（`Download/my_asset_test.assets`）上传成功 → 文案「本地原文件已保留」、本地文件未删。
+- 未在真机覆盖：设备运行中拦截（单测覆盖 `isDeviceRunning`）、模型仓库回归（未改该模块代码）。
+
+**已知限制**
+- 魔搭 API 不支持用令牌删除仓库（`DELETE /api/v1/models/...` 返回 401「the current token no longer supports deletion operations…请到网站删除」）；测试用临时仓库 `C995411602/yu_asset_upload_test_tmp` 与其中测试文件需在魔搭网站手动删除。
+- 用户手工放入导出目录之外的 `.assets` 文件，APP 无删除权限时保留并提示手动清理。
 
 ## 3.0 更名「模型仓库」、版本 3.0.0 与「最终版」APK 命名（3.0.0 / 300）
 

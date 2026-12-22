@@ -7,6 +7,7 @@
 -keep class com.yu.remote.DeviceActivity { *; }
 -keep class com.yu.remote.LicenseActivity { *; }
 -keep class com.yu.remote.StoreActivity { *; }
+-keep class com.yu.remote.BundleUploadConfigActivity { *; }
 
 # Activity 生命周期与点击回调由系统反射调用
 -keepclassmembers class * extends android.app.Activity {
