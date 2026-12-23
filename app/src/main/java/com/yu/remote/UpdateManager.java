@@ -100,6 +100,20 @@ final class UpdateManager {
                 || s == STATE_INSTALLING || s == STATE_WAITING_USER;
     }
 
+    /**
+     * 终态（SUCCESS/FAILED/CANCELLED）已由界面展示并让用户知晓后消费掉，回到 IDLE；
+     * 避免 Activity 重建/重新 attach 监听时把同一次结果重复弹窗。保留清单与已校验包以便「重试」。
+     */
+    static void consumeTerminalState() {
+        synchronized (LOCK) {
+            if (state == STATE_SUCCESS || state == STATE_FAILED || state == STATE_CANCELLED) {
+                state = STATE_IDLE;
+                progress = 0;
+                detail = "";
+            }
+        }
+    }
+
     static String pendingVersionName() {
         synchronized (LOCK) {
             return pendingManifest == null ? "" : pendingManifest.versionName;

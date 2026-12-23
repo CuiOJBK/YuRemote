@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 308,
-  "versionName": "3.0.8",
-  "tag": "v3.0.8",
+  "versionCode": 310,
+  "versionName": "3.0.10",
+  "tag": "v3.0.10",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-23T10:24:48Z",
+  "publishedAt": "2026-12-23T10:46:36Z",
   "changelog": [
-    "APP 新增自动更新：点按顶栏版本号检查清单 → versionCode 比对 → 下载（断点续传）→ SHA-256 与签名校验 → 系统安装器确认安装",
-    "新增魔搭国内镜像 C995411602/YuRemote-update，update.json 与 APK 同步发布（国内网络首选）",
-    "版本清单 apk.urls 提供魔搭 + GitHub 双下载地址"
+    "修复：首次开启「安装未知应用」权限返回后误报未授权（部分 ROM 权限写入 AppOps 有延迟，改为最长 3 秒轮询确认）",
+    "修复：安装完成/失败/取消提示只展示一次，Activity 重建不再重复弹窗",
+    "自动更新完整链路：检查清单 → 下载（Range 续传 + SHA-256/签名校验）→ 授权 → 系统安装确认 → 覆盖升级"
   ],
   "apk": {
-    "name": "YuRemote-v3.0.8.apk",
+    "name": "YuRemote-v3.0.10.apk",
     "size": 95722112,
-    "sha256": "debb0ccbf0b83c4a05f556fd5f3b33be21f1f88e0131faac8f73a44ab34fb692",
+    "sha256": "edad497ed0fbe19fb76345f1c03aeab8b8796716351fba45b99db310017d4e97",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YuRemote-v3.0.8.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.8/YuRemote-v3.0.8.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YuRemote-v3.0.10.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.10/YuRemote-v3.0.10.apk"
     ]
   }
 }

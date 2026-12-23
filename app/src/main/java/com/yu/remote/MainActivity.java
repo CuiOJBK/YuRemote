@@ -192,6 +192,9 @@ public class MainActivity extends Activity {
     private static final int REQUEST_WIFI = 1003;
     /** 自动更新：从「安装未知应用」系统设置页返回。 */
     private static final int REQUEST_INSTALL_PERMISSION = 1004;
+    /** 授权返回后权限生效轮询：最多 10 次 × 300ms。 */
+    private static final int PERMISSION_RETRY_MAX = 10;
+    private static final long PERMISSION_RETRY_DELAY_MS = 300L;
 
     private final Runnable pollTask = new Runnable() {
         @Override
@@ -1699,12 +1702,30 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
-            // 从「安装未知应用」设置页返回：已授权则继续安装，否则提示未授权
-            if (UpdateInstaller.canInstall(this)) {
-                UpdateManager.resumeAfterPermission(this);
-            } else {
-                UpdateManager.permissionDenied();
-            }
+            // 从「安装未知应用」设置页返回：部分 ROM 开关写入 AppOps 有延迟（努比亚 Android 11 实测返回瞬间
+            // canRequestPackageInstalls() 仍为 false），轮询几次再判定，避免误报"未授权"逼用户点重试。
+            resumeAfterPermissionWithRetry(0);
+        }
+    }
+
+    /** 从授权设置页返回后确认权限生效：最多轮询 PERMISSION_RETRY_MAX 次（每次 300ms），仍为 false 才判失败。 */
+    private void resumeAfterPermissionWithRetry(final int attempt) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (UpdateInstaller.canInstall(this)) {
+            UpdateManager.resumeAfterPermission(this);
+            return;
+        }
+        if (attempt < PERMISSION_RETRY_MAX) {
+            main.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    resumeAfterPermissionWithRetry(attempt + 1);
+                }
+            }, PERMISSION_RETRY_DELAY_MS);
+        } else {
+            UpdateManager.permissionDenied();
         }
     }
 
@@ -2438,6 +2459,7 @@ public class MainActivity extends Activity {
                         .setMessage("新版本已安装。若界面仍显示旧版本信息，请重新打开应用。")
                         .setPositiveButton("确定", null)
                         .show();
+                UpdateManager.consumeTerminalState();
                 break;
             case UpdateManager.STATE_FAILED:
                 updatePermissionRequested = false;
@@ -2453,12 +2475,14 @@ public class MainActivity extends Activity {
                         })
                         .setNegativeButton("关闭", null)
                         .show();
+                UpdateManager.consumeTerminalState();
                 break;
             case UpdateManager.STATE_CANCELLED:
                 updatePermissionRequested = false;
                 dismissUpdateProgressDialog();
                 Toast.makeText(this, detail == null || detail.isEmpty() ? "已取消更新" : detail,
                         Toast.LENGTH_SHORT).show();
+                UpdateManager.consumeTerminalState();
                 break;
             default:
                 break;
