@@ -76,14 +76,21 @@ PY
 [ "$MODE" = "update-only" ] && { echo "仅生成 update.json，结束"; exit 0; }
 
 # ---- 2. 凭据 ----
-TOKEN=$(git credential fill <<'EOF' | sed -n 's/^password=//p'
+# 凭据来源：环境变量 GITHUB_TOKEN → ~/.git-credentials（store helper 落盘）→ git credential fill（8s 超时）
+TOKEN="${GITHUB_TOKEN:-}"
+if [ -z "$TOKEN" ] && [ -f "$HOME/.git-credentials" ]; then
+  TOKEN=$(python "$ROOT/scripts/read_gh_token.py" 2>/dev/null || true)
+fi
+if [ -z "$TOKEN" ]; then
+  TOKEN=$(timeout 8 git -c credential.helper= credential fill <<'CEOF' | sed -n 's/^password=//p'
 protocol=https
 host=github.com
 path=CuiOJBK/YuRemote.git
 
-EOF
-)
-[ -n "$TOKEN" ] || { echo "无法从 git credential 取得 GitHub 凭据"; exit 1; }
+CEOF
+  ) || true
+fi
+[ -n "$TOKEN" ] || { echo "无法取得 GitHub 凭据（可设置 GITHUB_TOKEN 或写入 ~/.git-credentials）"; exit 1; }
 api() { curl -sS -m 60 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
 
 # 已存在同名 tag/release 则拒绝（immutable：绝不覆盖或重建）
