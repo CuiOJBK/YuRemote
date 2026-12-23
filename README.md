@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `3.0.5`（versionCode 305） |
+| 当前版本 | `3.0.6`（versionCode 306） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YuRemote-最终版.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a） |

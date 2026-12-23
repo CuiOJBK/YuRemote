@@ -128,10 +128,16 @@
 
     <style name="YuDialog.Dark" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">@color/yu_accent_dark</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:textColorPrimary">@color/yu_text_primary_dark</item>
+        <item name="android:textColorSecondary">@color/yu_text_secondary_dark</item>
     </style>
 
     <style name="YuDialog.Light" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">@color/yu_accent_light</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:textColorPrimary">@color/yu_text_primary_light</item>
+        <item name="android:textColorSecondary">@color/yu_text_secondary_light</item>
     </style>
 
 </resources>

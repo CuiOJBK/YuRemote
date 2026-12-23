@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.5`，`versionCode = 305` |
+| 版本 | `versionName = 3.0.6`，`versionCode = 306` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,25 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 3.6 全局 UI 视觉风格审查与统一（3.0.6 / 306）
+
+以「模型仓库 / 魔搭上传设置 / 上传配置教程 / Wi-Fi / 局域网黑名单」页与 `dialog_confirm` 系列弹窗为基准，修正以下不一致：
+
+1. **二级页面头部不统一** → 统一为「44dp 幽灵返回键（`bg_button_ghost` + `‹` 26sp `yu_accent`）+ 12dp 间距 + 18sp 粗体标题 + 顶栏 18dp 边距」：
+   - 设备管理页：32dp「‹ 返回」胶囊 + 19sp 标题 + top 16dp → 标准头部（`deviceBackButton` 改单个 TextView，id 不变）；
+   - 网络扫描页：右侧 36dp「返回」+ 左侧 22sp 标题 + padding 16/14 → 左置 44dp 返回键 + 18sp 标题 + padding 18（`closeButton` id 不变）；输入框 40→42dp、`redetectButton` 40dp/12sp → 42dp/13sp、开始/停止按钮 46dp/15sp → 42dp/14sp；
+   - 授权激活页：19sp 标题 → 18sp；32dp「关闭」→ 40dp、最小宽 56dp、文字 15→13sp；
+   - 网页控制中心：30dp 无背景粗体箭头（primary 色）+ 20sp 标题 + padding 14/12 → 44dp 幽灵返回键（accent 色）+ 18sp 标题 + padding 18/18/18/10。
+2. **按钮高度 / 字号混用** → 主操作按钮统一 42dp/14sp：设备管理页导出/导入/上传/设置/下载（38dp/13sp → 42dp/14sp）、上传/下载进度卡片「取消」按钮（36dp/13sp → 42dp/14sp）、魔搭上传设置页 4 个按钮（42dp/13sp → 42dp/14sp）、模型详情弹窗关闭/导入（40dp → 42dp）。
+3. **弹窗规格** → `dialog_simulate`（进度弹窗）外框 8→6dp、elevation 16→18dp、标题 15→16sp、说明 11→12sp；`dialog_asset_confirm` / `dialog_export_done` 外框 8→6dp（与其余弹窗一致）。
+4. **系统 AlertDialog 与自绘弹窗风格割裂** → `YuDialog.Dark/Light` 增加 `windowBackground=@drawable/bg_dialog`（`yu_surface` + 18dp 圆角 + 1dp `yu_stroke`）与 `textColorPrimary/Secondary` 主题色，全部默认 AlertDialog（隐私提示、同名/重命名、清除配置确认、错误提示等）变为与卡片一致的圆角风格。
+5. **硬编码颜色** → `GeckoConsole` 背景 `0xFF000000` → `ThemeKit.color(activity, R.attr.yu_bg)`，`scripts/theme_check.py` 问题数 1 → 0。
+6. 其余：`app/build.gradle` `versionName 3.0.6`（306）、`app_version = v3.0.6`。
+
+**未改动**：首页 `activity_main`（仪表盘式大号字号为该页基准）、模型选择弹窗的 30dp 小胶囊（次要 chip）、所有交互逻辑 / 接口 / 文案。
+
+**验证**：真机（NX629J，3.0.6/306）设备管理（新头部 + 42dp/14sp 按钮）、魔搭上传设置（14sp 按钮 + 「清除配置」AlertDialog 呈圆角卡片风格）、网页控制中心（新头部）、网络扫描（新头部 + 42dp/14sp 按钮与 42dp 输入框）渲染正常；`theme_check.py` 0 问题；JVM 回归 109 项全 PASS；无崩溃。授权激活页无法从常规入口打开，仅编译通过、未真机目检（改动仅为标题字号与关闭按钮尺寸）。
 
 ## 3.5 魔搭上传设置新增「上传配置教程」（图文）（3.0.5 / 305）
 

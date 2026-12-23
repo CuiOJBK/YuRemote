@@ -57,7 +57,7 @@ final class GeckoConsole {
         this.listener = listener;
 
         view = new GeckoView(activity);
-        view.setBackgroundColor(0xFF000000);
+        view.setBackgroundColor(ThemeKit.color(activity, R.attr.yu_bg));
         container.addView(view, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 

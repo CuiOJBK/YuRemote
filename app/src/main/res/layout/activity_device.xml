@@ -16,36 +16,20 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="18dp"
-        android:paddingTop="16dp"
+        android:paddingTop="18dp"
         android:paddingEnd="18dp">
 
-        <LinearLayout
+        <TextView
             android:id="@+id/deviceBackButton"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="@drawable/bg_button_ghost"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="12dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="5dp"
-                android:text="@string/glyph_chevron_left"
-                android:textColor="?attr/yu_accent"
-                android:textSize="18sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/action_back"
-                android:textColor="?attr/yu_accent"
-                android:textSize="12sp" />
-        </LinearLayout>
+            android:text="@string/glyph_chevron_left"
+            android:textColor="?attr/yu_accent"
+            android:textSize="26sp" />
 
         <TextView
             android:layout_width="0dp"
@@ -54,7 +38,7 @@
             android:layout_weight="1"
             android:text="@string/action_device_admin"
             android:textColor="?attr/yu_text_primary"
-            android:textSize="19sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -171,25 +155,25 @@
                     <TextView
                         android:id="@+id/exportAssetsButton"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="42dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_button_ghost"
                         android:gravity="center"
                         android:text="@string/action_export_assets"
                         android:textColor="?attr/yu_accent"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/importAssetsButton"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="42dp"
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_button_ghost"
                         android:gravity="center"
                         android:text="@string/action_import_assets"
                         android:textColor="?attr/yu_accent"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <!-- 资产包上传到魔搭仓库（方案 A）入口 -->
@@ -202,38 +186,38 @@
                     <TextView
                         android:id="@+id/uploadAssetsButton"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="42dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_button_ghost"
                         android:gravity="center"
                         android:text="@string/action_upload_assets"
                         android:textColor="?attr/yu_accent"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/uploadConfigButton"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="42dp"
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_button_ghost"
                         android:gravity="center"
                         android:text="@string/action_upload_config"
                         android:textColor="?attr/yu_accent"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <!-- 从魔搭仓库下载资产包到本地 -->
                 <TextView
                     android:id="@+id/downloadAssetsButton"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="42dp"
                     android:layout_marginTop="8dp"
                     android:background="@drawable/bg_button_ghost"
                     android:gravity="center"
                     android:text="@string/action_download_assets"
                     android:textColor="?attr/yu_accent"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <!-- 资产包上传进度 / 结果（后台上传期间由 BundleUploadManager 驱动） -->
@@ -277,13 +261,13 @@
                 <TextView
                     android:id="@+id/uploadCancelButton"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="42dp"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_button_ghost"
                     android:gravity="center"
                     android:text="@string/upload_cancel"
                     android:textColor="?attr/yu_text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <!-- 从仓库下载资产包进度 / 结果（后台下载期间由 BundleDownloadManager 驱动） -->
@@ -327,13 +311,13 @@
                 <TextView
                     android:id="@+id/downloadCancelButton"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="42dp"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_button_ghost"
                     android:gravity="center"
                     android:text="@string/download_cancel"
                     android:textColor="?attr/yu_text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <!-- 运行详情 -->

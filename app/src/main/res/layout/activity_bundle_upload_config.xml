@@ -118,7 +118,7 @@
                 android:gravity="center"
                 android:text="@string/upload_guide_entry"
                 android:textColor="?attr/yu_accent"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -135,7 +135,7 @@
                     android:gravity="center"
                     android:text="@string/bundle_upload_save"
                     android:textColor="?attr/yu_accent"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/uploadClearButton"
@@ -147,7 +147,7 @@
                     android:gravity="center"
                     android:text="@string/bundle_upload_clear"
                     android:textColor="?attr/yu_text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <TextView
@@ -159,7 +159,7 @@
                 android:gravity="center"
                 android:text="@string/bundle_upload_create_repo"
                 android:textColor="?attr/yu_accent"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/uploadConfigStatus"

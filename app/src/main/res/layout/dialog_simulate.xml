@@ -2,13 +2,13 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="8dp">
+    android:padding="6dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card"
-        android:elevation="16dp"
+        android:elevation="18dp"
         android:gravity="center"
         android:orientation="vertical"
         android:outlineProvider="background"
@@ -30,7 +30,7 @@
             android:layout_marginTop="14dp"
             android:text="@string/status_rebooting"
             android:textColor="?attr/yu_text_primary"
-            android:textSize="15sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
@@ -40,6 +40,6 @@
             android:layout_marginTop="6dp"
             android:text="@string/dialog_simulate_note"
             android:textColor="?attr/yu_text_secondary"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 </FrameLayout>
