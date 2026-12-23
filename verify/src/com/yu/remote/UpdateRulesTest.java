@@ -1,5 +1,7 @@
 package com.yu.remote;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -205,6 +207,21 @@ public class UpdateRulesTest {
         check("safeApkFileName 空兜底", "YuRemote-update.apk".equals(UpdateRules.safeApkFileName("")));
         check("safeApkFileName 补 .apk", "abc.apk".equals(UpdateRules.safeApkFileName("abc")));
 
+        // ---- 安装/更新匿名回执（payload / id）
+        check("telemetry id 合法", UpdateRules.isTelemetryId("0123456789abcdef0123456789abcdef"));
+        check("telemetry id 长度不符拒绝", !UpdateRules.isTelemetryId("abc"));
+        check("telemetry id 非 hex 拒绝", !UpdateRules.isTelemetryId("0123456789abcdef0123456789abcdeg"));
+        check("telemetry id 大写拒绝", !UpdateRules.isTelemetryId("0123456789ABCDEF0123456789ABCDEF"));
+        String tid = UpdateRules.newTelemetryId();
+        check("newTelemetryId 为 32 位小写 hex", UpdateRules.isTelemetryId(tid));
+        check("newTelemetryId 两次不同", !tid.equals(UpdateRules.newTelemetryId()));
+        JSONObject tp = new JSONObject(UpdateRules.buildTelemetryPayload("0123456789abcdef0123456789abcdef", 316, "3.0.16"));
+        check("回执载荷 id", "0123456789abcdef0123456789abcdef".equals(tp.optString("id")));
+        check("回执载荷 vc", tp.optInt("vc") == 316);
+        check("回执载荷 vn", "3.0.16".equals(tp.optString("vn")));
+        check("回执载荷只含 id/vc/vn 三个字段", tp.length() == 3);
+        JSONObject tp2 = new JSONObject(UpdateRules.buildTelemetryPayload("0123456789abcdef0123456789abcdef", 1, "3.0.<x>16 "));
+        check("回执载荷 vn 清洗非法字符", "3.0.x16".equals(tp2.optString("vn")));
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         if (failed > 0) {
             System.exit(1);

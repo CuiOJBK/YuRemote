@@ -1,0 +1,11 @@
+# yu_telemetry worker — YuRemote 安装/更新匿名计数
+# 由 scripts/deploy_telemetry_worker.sh 自动写入 account_id 与 KV 绑定后再部署。
+name = "yuremote-telemetry"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# 部署脚本会在此文件末尾追加：
+# account_id = "<account id>"
+# [[kv_namespaces]]
+# binding = "KV"
+# id = "<namespace id>"

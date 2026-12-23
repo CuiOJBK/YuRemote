@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 315,
-  "versionName": "3.0.15",
-  "tag": "v3.0.15",
+  "versionCode": 316,
+  "versionName": "3.0.16",
+  "tag": "v3.0.16",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-23T12:40:00Z",
+  "publishedAt": "2026-12-23T15:03:04Z",
   "changelog": [
-    "修复魔搭上传设置保存后读不回：配置查询支持 MediaStore 自动改名的 (n) 副本，按最新可写条目读写并清理旧副本",
-    "新增配置文件名匹配规则 isConfigFileName 及 8 项回归测试（BundleUploadRulesTest 共 49 项）",
+    "新增安装/更新匿名回执（Cloudflare Worker 计数）：每台设备每个版本上报一次随机安装 ID + 版本号，用于统计多少设备安装/更新到哪个版本",
+    "安装 ID 首次启动随机生成并仅保存在本机，不上报 IP/机型/账号，失败静默不影响使用",
     "自动更新清单与魔搭镜像随本次发布刷新"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.15.apk",
+    "name": "YUv2Hub-v3.0.16.apk",
     "size": 95722112,
-    "sha256": "dbfa6ef20db2f739db3f411cdb1478dccd1be6047ca4d3cdab1193fabc9390bc",
+    "sha256": "07333a6776f867e1996ec56d85bf7eafedc691cbfed470d19caf032f7d1a0dac",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.15.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.15/YUv2Hub-v3.0.15.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.16.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.16/YUv2Hub-v3.0.16.apk"
     ]
   }
 }

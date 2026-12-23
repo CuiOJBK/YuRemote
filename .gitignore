@@ -12,3 +12,7 @@ local.properties
 *.p12
 keys/
 yuremote-release.properties
+
+telemetry-worker/wrangler.local.toml
+
+telemetry-worker/.wrangler/

@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.15`，`versionCode = 315` |
+| 版本 | `versionName = 3.0.16`，`versionCode = 316` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -919,4 +919,17 @@ adb shell settings put global package_verifier_enable 1
   - 顺手清理了早先残留的非本应用同名文件（owner=NULL），应用配置条目改回干净文件名 `yu_asset_upload_config.json`（owner=com.yu.remote），再走一遍 进入→保存→重进 通过；logcat 无 FATAL。
 - 版本：`app/build.gradle` 3.0.15 / 315、`strings_text.xml` `app_version = v3.0.15`、README/DELIVERY 同步；`update.json` 与魔搭镜像随发布刷新。
 
+## 21. v3.0.16 / 316：安装/更新匿名统计（Cloudflare Worker + KV，2026-12-23）
+
+- 目的：回答“多少台设备安装/更新过 APP、更新到了哪个版本”；此前只能看 GitHub Releases 附件下载次数（不含走魔搭镜像的用户、且非去重人数）。
+- 服务端 `telemetry-worker/`（Cloudflare Workers + KV，已部署）：
+  - `POST /hit`：`{"id":"<32位hex>","vc":316,"vn":"3.0.16"}`；KV 键 `d:<id>` 存 `{first,last,vc,vn,vs[],hits}`——同设备同版本重复上报只累加 hits，不增加设备数；`vs` 记录出现过的版本（升级后 ≥2 个）。
+  - `GET /stats?token=<ADMIN_TOKEN>`：`totalDevices`（去重设备）、`totalReports`（上报总次数）、`upgradedDevices`（发生过升级的设备）、`devicesByVersion`、`upgradedToVersion`（按当前版本分组的升级设备数）；无/错 token 返回 401；`GET /` 服务信息。
+  - 部署：Cloudflare 账号 3917b1c61113a964a9eb77f300022c33，Worker 名 `yuremote-telemetry`，KV 命名空间 `KV_TELEMETRY`（id 411fecf1b86a47af8f167a1de9313cd8），`ADMIN_TOKEN` 存为 Worker secret；**workers.dev 域名 `yuremote-telemetry.yuremote.workers.dev` 在本机网络 TLS 握手被阻断，故绑定自定义域 `telemetry.cjy007.de5.net`**（zone `cjy007.de5.net`，wrangler `[[routes]] custom_domain`；自测 HTTP 200、直连可用）。
+  - 脚本：`scripts/deploy_telemetry_worker.sh`（读 `../keys/cloudflare-api-token.txt` → Account ID → KV → wrangler.local.toml → secret → deploy → 冒烟）、`scripts/telemetry_stats.py`（读 `../keys/telemetry-worker-url.txt` + `../keys/telemetry-admin-token.txt` 打印统计）；`telemetry-worker/test/worker.test.mjs` 本地 Node 测试 20 项 PASS。
+- APP 端（纯 Java，无新依赖）：
+  - `UpdateRules.TELEMETRY_URL = https://telemetry.cjy007.de5.net/hit`；`isTelemetryId/newTelemetryId/buildTelemetryPayload`（只含 id/vc/vn，版本名清洗；UpdateRulesTest 共 83 项 PASS）。
+  - `UpdateTelemetry.java`：每个 versionCode 每设备只上报一次（首次启动生成随机 32 位 hex 安装 ID 存 `yu_remote/telemetry_id`，成功后记 `telemetry_reported_vc`）；后台守护线程、6s 超时、失败静默下次启动重试；不采集 IP/机型/账号等个人信息（服务端只存随机 ID+版本+时间戳）。
+  - `MainActivity.onCreate` 调 `UpdateTelemetry.reportOnce(this)`。
+- 验证：部署后 `/hit` 200、坏参数 400、无 token `/stats` 401、带 token 聚合正确（冒烟记录已从 KV 删除，`totalDevices=0`）；真机安装 3.0.16 启动后 `/stats` 出现 1 台设备 `316|3.0.16`（详见发布记录/日志）。
 

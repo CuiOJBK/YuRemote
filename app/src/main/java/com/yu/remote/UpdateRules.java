@@ -273,6 +273,57 @@ final class UpdateRules {
         return expected != null && actual != null && expected.trim().equalsIgnoreCase(actual.trim());
     }
 
+    // ------------------------------------------------------------ 安装/更新匿名回执（最小统计，见 telemetry-worker/）
+
+    /**
+     * 匿名回执地址（Cloudflare Worker，自定义域 telemetry.cjy007.de5.net；workers.dev 域名在部分网络被阻断，故用自有域名）。
+     * 协议实现见仓库 telemetry-worker/；空串 = 不上报。
+     */
+    static final String TELEMETRY_URL = "https://telemetry.cjy007.de5.net/hit";
+
+    /** 安装 ID 合法性：32 位小写十六进制（随机 UUID 去掉横线，非硬件标识、非账号）。 */
+    static boolean isTelemetryId(String id) {
+        if (id == null || id.length() != 32) {
+            return false;
+        }
+        for (int i = 0; i < 32; i++) {
+            char c = id.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            if (!hex) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 生成新的随机安装 ID（32 位小写十六进制）。 */
+    static String newTelemetryId() {
+        return java.util.UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.US);
+    }
+
+    /** 回执载荷：{"id":"<32hex>","vc":316,"vn":"3.0.16"}；版本名只保留安全字符、最长 24。 */
+    static String buildTelemetryPayload(String id, int versionCode, String versionName) {
+        String vn = versionName == null ? "" : versionName;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < vn.length() && sb.length() < 24; i++) {
+            char c = vn.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == '-' || c == '+';
+            if (ok) {
+                sb.append(c);
+            }
+        }
+        try {
+            JSONObject o = new JSONObject();
+            o.put("id", id == null ? "" : id);
+            o.put("vc", versionCode);
+            o.put("vn", sb.toString());
+            return o.toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
+    }
+
     /** 下载文件名消毒：只保留字母数字与 . _ -，去路径穿越/开头点，兜底 YuRemote-update.apk。 */
     static String safeApkFileName(String name) {
         String raw = name == null ? "" : name.trim();

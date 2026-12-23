@@ -223,6 +223,8 @@ public class MainActivity extends Activity {
 
         MdnsResolver.acquire(this);
         registerNetworkCallback();
+        // 安装/更新匿名回执：每个版本每设备一次（随机安装 ID + 版本号），后台静默，失败忽略
+        UpdateTelemetry.reportOnce(this);
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String savedBase = prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE);
