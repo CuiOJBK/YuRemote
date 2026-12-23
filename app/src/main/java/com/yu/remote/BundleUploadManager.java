@@ -44,7 +44,6 @@ final class BundleUploadManager {
         boolean localDeleteRequested;
         boolean localDeleted;
         String repoId = "";
-        String deviceCode = "";
         String targetPath = "";
         String fileName = "";
         long sizeBytes;
@@ -116,8 +115,7 @@ final class BundleUploadManager {
      * @return false 表示已有上传进行中（禁止重复发起，8.12）
      */
     boolean start(final Context context, final String repoId, final String token, final Uri uri,
-                  final String fileName, final long size, final String deviceCode,
-                  final boolean deleteLocalOnSuccess) {
+                  final String fileName, final long size, final boolean deleteLocalOnSuccess) {
         synchronized (this) {
             if (running) {
                 return false;
@@ -133,7 +131,7 @@ final class BundleUploadManager {
         worker = new Thread(new Runnable() {
             @Override
             public void run() {
-                runUpload(app, repoId, token, uri, fileName, size, deviceCode, deleteLocalOnSuccess);
+                runUpload(app, repoId, token, uri, fileName, size, deleteLocalOnSuccess);
             }
         }, "bundle-upload");
         worker.start();
@@ -151,12 +149,11 @@ final class BundleUploadManager {
     }
 
     private void runUpload(Context app, String repoId, String token, Uri uri, String fileName,
-                           long size, String deviceCode, boolean deleteLocalOnSuccess) {
+                           long size, boolean deleteLocalOnSuccess) {
         Result r = new Result();
         r.repoId = repoId;
-        r.deviceCode = deviceCode;
         r.fileName = fileName;
-        r.targetPath = BundleUploadRules.targetPath(deviceCode, fileName);
+        r.targetPath = BundleUploadRules.targetPath(fileName);
         r.sizeBytes = size;
         r.localDeleteRequested = deleteLocalOnSuccess;
         final ModelScopeWriteClient.FileSource source = new ModelScopeWriteClient.FileSource() {
@@ -177,7 +174,7 @@ final class BundleUploadManager {
                 return;
             }
             updateProgress(0, "正在上传…");
-            ModelScopeWriteClient.uploadFile(repoId, token, r.targetPath, fileName, deviceCode,
+            ModelScopeWriteClient.uploadFile(repoId, token, r.targetPath, fileName,
                     size, sha256, source,
                     new ModelScopeWriteClient.Progress() {
                         @Override

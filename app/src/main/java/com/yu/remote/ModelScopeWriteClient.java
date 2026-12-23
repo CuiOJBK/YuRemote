@@ -219,12 +219,12 @@ final class ModelScopeWriteClient {
     // ------------------------------------------------------------ 上传
 
     /**
-     * 上传 .assets 文件到 &lt;设备码&gt;/&lt;原文件名&gt;（字节不变）：
+     * 上传 .assets 文件到仓库根目录的 &lt;原文件名&gt;（字节不变，不再使用设备码目录）：
      * 文件 > 64 KiB 走 LFS（batch → PUT → commit lfs action）；否则 inline base64 commit。
-     * 成功后返回 null；失败/取消抛 WriteException。
+     * 失败/取消抛 WriteException。
      */
     static void uploadFile(String repoId, String token, String targetPath, String fileName,
-                           String deviceCode, long size, String sha256, FileSource source,
+                           long size, String sha256, FileSource source,
                            Progress progress, Cancel cancel) throws WriteException {
         if (!BundleUploadRules.isValidTargetPath(targetPath)) {
             throw new WriteException(KIND_OTHER, "目标路径不合法：" + targetPath);
@@ -245,7 +245,7 @@ final class ModelScopeWriteClient {
                 op.put("sha256", sha256);
                 op.put("content", "");
                 op.put("encoding", "");
-                commit(repoId, token, BundleUploadRules.commitMessage(fileName, deviceCode),
+                commit(repoId, token, BundleUploadRules.commitMessage(fileName),
                         new JSONArray().put(op));
             } else {
                 byte[] bytes = readAllBytes(source);
@@ -257,7 +257,7 @@ final class ModelScopeWriteClient {
                 op.put("sha256", "");
                 op.put("content", base64Encode(bytes));
                 op.put("encoding", "base64");
-                commit(repoId, token, BundleUploadRules.commitMessage(fileName, deviceCode),
+                commit(repoId, token, BundleUploadRules.commitMessage(fileName),
                         new JSONArray().put(op));
                 if (progress != null) {
                     progress.onProgress(size, size);
@@ -269,7 +269,7 @@ final class ModelScopeWriteClient {
         // 提交后用户才点取消：清理刚提交的文件，保证服务端不残留（8.11）
         if (cancel != null && cancel.isCancelled()) {
             try {
-                deleteFile(repoId, token, targetPath, fileName, deviceCode);
+                deleteFile(repoId, token, targetPath, fileName);
             } catch (WriteException ignored) {
                 // 清理失败仍按已取消返回，由用户重试/手动处理
             }
@@ -424,8 +424,8 @@ final class ModelScopeWriteClient {
     }
 
     /** 删除仓库内文件（取消/失败清理）：commit delete 动作。 */
-    static void deleteFile(String repoId, String token, String targetPath, String fileName,
-                           String deviceCode) throws WriteException {
+    static void deleteFile(String repoId, String token, String targetPath, String fileName)
+            throws WriteException {
         try {
             JSONObject op = new JSONObject();
             op.put("action", "delete");
@@ -435,8 +435,7 @@ final class ModelScopeWriteClient {
             op.put("sha256", "");
             op.put("content", "");
             op.put("encoding", "");
-            commit(repoId, token, "remove: " + fileName + " [" + deviceCode + "]",
-                    new JSONArray().put(op));
+            commit(repoId, token, "remove: " + fileName, new JSONArray().put(op));
         } catch (org.json.JSONException e) {
             throw new WriteException(KIND_OTHER, "构造清理请求失败");
         }

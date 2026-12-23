@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.3</string>
+    <string name="app_version">v3.0.4</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>
@@ -275,7 +275,6 @@
     <string name="upload_need_config">请先配置魔搭仓库 ID 与访问令牌</string>
     <string name="upload_device_state_failed">无法读取设备状态：%1$s</string>
     <string name="upload_device_running">设备正在运行，请先停止运行后再上传</string>
-    <string name="upload_device_code_failed">设备码获取失败：%1$s</string>
     <string name="upload_public_repo">仅支持上传到私有仓库，请先将仓库设为私有后再上传</string>
     <string name="upload_uploading_fmt">正在上传 %1$d%% · %2$s</string>
     <string name="upload_waiting">正在准备上传…</string>
@@ -296,7 +295,7 @@
 2. 跨设备恢复时，加密模型与其他设备专用预设可能被跳过或无法使用。
 3. 上传成功后，本地导出资产包会被删除；上传失败或取消时本地文件保留，便于重试。
 4. 访问令牌以明文保存在本机 Download/YUv2资产包/ 下的配置文件中（不加密），请勿分享该文件夹。
-5. 目录名使用当前设备的实时设备码，原文件名与文件内容不作任何修改。</string>
+5. 文件直接上传到仓库根目录，使用原文件名，文件名与文件内容不作任何修改。</string>
     <string name="upload_continue">继续上传</string>
     <string name="upload_countdown">请阅读（%1$d）</string>
     <string name="upload_privacy_cancel">取消</string>

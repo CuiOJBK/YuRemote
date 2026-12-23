@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.3`，`versionCode = 303` |
+| 版本 | `versionName = 3.0.4`，`versionCode = 304` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,17 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 3.4 资产包上传去除设备码目录，直接上传到仓库根目录（3.0.4 / 304）
+
+- 上传不再调用 `GET /api/models/device-code`，不创建以设备码命名的文件夹，文件直接保存到仓库根目录：目标路径 = 原文件名 `<文件名>.assets`；用户选好资产包后直接进入 可见性检查 → 同名检查 → 上传。
+- `BundleUploadRules`：删除 `validateDeviceCode`；`targetPath(fileName)` 返回原文件名（不再拼 `<设备码>/`）；`commitMessage(fileName)` = `add: <文件名>`；`isValidTargetPath` 改为单段文件名校验（不含 `/`、`\`、`..`，并以 `.assets` 结尾）。
+- `ModelScopeWriteClient`：`uploadFile` / `deleteFile` 去掉 `deviceCode` 参数，提交信息改为 `add: <文件名>` / `remove: <文件名>`（取消后的清理同样作用于根目录文件）。
+- `BundleUploadManager`：`Result` 去掉 `deviceCode`；`start(..., fileName, size, deleteLocalOnSuccess)`；`targetPath = BundleUploadRules.targetPath(fileName)`。
+- `DeviceActivity`：`startRepoPrecheck` 移除设备码获取与校验，只保留仓库私有校验 → 同名检查（按根目录目标路径比对）→ 上传；同名弹窗 / 重命名弹窗 / `beginUpload` 去掉设备码参数，同名提示只显示文件名。其余流程（文件校验、设备停机检查、隐私 3 秒倒计时、公开仓库拦截、令牌/网络错误提示、成功/失败/取消文案、成功删除本地导出文件）不变。
+- `strings_text.xml`：删除 `upload_device_code_failed`；隐私提示第 5 条改为「文件直接上传到仓库根目录，使用原文件名，文件名与文件内容不作任何修改」；`app_version = v3.0.4`。`app/build.gradle` `versionName 3.0.4`（304）。
+- 测试：`BundleUploadRulesTest` 更新为根目录路径 / 提交信息断言（41 项）；合计 JVM 回归 109 项全 PASS。
+- 真机验证（NX629J，3.0.4/304）：选 1 KB 测试资产包 → 隐私弹窗第 5 条为新文案 → 继续上传 → 上传成功且「目标路径：资产包-20261223-141500.assets」（仓库根目录出现该文件，sha256 `579b5f1b…`，无新设备码目录，原有设备码目录旧文件未动，本地导出文件已删除）；再次上传同名文件 → 同名弹窗「目标位置已存在同名文件：资产包-20261223-141500.assets 请重命名后上传，或取消」→ 重命名为 `renamed-root-test.assets` → 上传成功（根目录新增该文件，sha256 `958dc27e…`）；配置指向公开仓库 → 仍拦截「仅支持上传到私有仓库，请先将仓库设为私有后再上传」。
 
 ## 3.3 下载弹窗风格统一、保存位置改为导出目录（3.0.3 / 303）
 

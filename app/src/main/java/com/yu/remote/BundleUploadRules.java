@@ -5,7 +5,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * 资产包上传（方案 A）的纯业务规则：文件校验、仓库 ID / 设备码校验、停机判断、提交信息等。
+ * 资产包上传（方案 A）的纯业务规则：文件校验、仓库 ID 校验、停机判断、目标文件名与提交信息等。
  * 不依赖 Android，便于在 JVM 下做回归测试（verify/src/com/yu/remote/BundleUploadRulesTest.java）。
  */
 final class BundleUploadRules {
@@ -95,23 +95,6 @@ final class BundleUploadRules {
     }
 
     /**
-     * 设备码校验（文档 5.1 / 8.3）：为空、含 /、\、.. 或首尾空白 → 判为异常。
-     * 通过返回 null。
-     */
-    static String validateDeviceCode(String code) {
-        if (code == null || code.isEmpty() || code.trim().isEmpty()) {
-            return "设备码为空，无法上传";
-        }
-        if (!code.equals(code.trim())) {
-            return "设备码包含首尾空白字符，无法上传";
-        }
-        if (code.contains("/") || code.contains("\\") || code.contains("..")) {
-            return "设备码包含非法字符，无法上传";
-        }
-        return null;
-    }
-
-    /**
      * 设备是否正在运行（上传前必须停止，文档 8.4）：
      * 沿用 AssetBackup.ensureStopped 的 core.status 判断，同时兼容 state.running / state.status。
      */
@@ -143,14 +126,14 @@ final class BundleUploadRules {
         return sizeBytes > LFS_FORCE_THRESHOLD_BYTES;
     }
 
-    /** 提交信息（文档 Q6 拟定）：add: <原文件名> [<设备码>]。 */
-    static String commitMessage(String fileName, String deviceCode) {
-        return "add: " + fileName + " [" + deviceCode + "]";
+    /** 提交信息：add: <原文件名>（直接上传到仓库根目录，不再携带设备码）。 */
+    static String commitMessage(String fileName) {
+        return "add: " + fileName;
     }
 
-    /** 仓库内目标路径：<设备码>/<原文件名>.assets（目录名 = 实时设备码）。 */
-    static String targetPath(String deviceCode, String fileName) {
-        return deviceCode + "/" + fileName;
+    /** 仓库内目标路径：仓库根目录下的 <原文件名>.assets（不再创建设备码目录）。 */
+    static String targetPath(String fileName) {
+        return fileName == null ? "" : fileName;
     }
 
 
@@ -196,15 +179,14 @@ final class BundleUploadRules {
         }
     }
 
-    /** 路径合法性：只允许 <设备码>/<文件名> 两段，不允许空段或 ..。 */
+    /** 目标路径合法性：仓库根目录下的单个文件名（不含 /、\、..，且以 .assets 结尾）。 */
     static boolean isValidTargetPath(String path) {
-        if (path == null || path.isEmpty()) {
+        if (path == null || path.isEmpty() || path.trim().isEmpty()) {
             return false;
         }
-        int slash = path.indexOf('/');
-        if (slash <= 0 || slash != path.lastIndexOf('/') || slash == path.length() - 1) {
+        if (path.contains("/") || path.contains("\\") || path.contains("..")) {
             return false;
         }
-        return !path.contains("..") && !path.contains("\\");
+        return path.toLowerCase(Locale.US).endsWith(".assets");
     }
 }

@@ -734,7 +734,7 @@ public class DeviceActivity extends Activity {
         dialog.show();
     }
 
-    /** 取实时设备码（8.2 / 8.3）→ 仓库可见性检查（8.6）→ 同名检查（8.7）。 */
+    /** 仓库可见性检查（仅私有仓库）→ 同名检查（仓库根目录下的同名文件，弹窗重命名或取消）。 */
     private void startRepoPrecheck(final Uri uri, final String fileName, final long fileSize) {
         uploadPreparing = true;
         showUploadPreparing(R.string.upload_preparing);
@@ -743,25 +743,14 @@ public class DeviceActivity extends Activity {
             @Override
             public void run() {
                 String error = null;
-                String deviceCode = null;
-                try {
-                    deviceCode = client.deviceCode();
-                } catch (ApiClient.ApiException e) {
-                    error = getString(R.string.upload_device_code_failed, e.getMessage());
-                }
-                if (error == null) {
-                    error = BundleUploadRules.validateDeviceCode(deviceCode);
-                }
                 List<String> paths = null;
-                if (error == null) {
-                    try {
-                        int visibility = ModelScopeWriteClient.getRepoVisibility(cfg.repoId, cfg.token);
-                        if (visibility != ModelScopeWriteClient.VISIBILITY_PRIVATE) {
-                            error = getString(R.string.upload_public_repo);
-                        }
-                    } catch (ModelScopeWriteClient.WriteException e) {
-                        error = e.getMessage();
+                try {
+                    int visibility = ModelScopeWriteClient.getRepoVisibility(cfg.repoId, cfg.token);
+                    if (visibility != ModelScopeWriteClient.VISIBILITY_PRIVATE) {
+                        error = getString(R.string.upload_public_repo);
                     }
+                } catch (ModelScopeWriteClient.WriteException e) {
+                    error = e.getMessage();
                 }
                 if (error == null) {
                     try {
@@ -771,7 +760,6 @@ public class DeviceActivity extends Activity {
                     }
                 }
                 final String finalError = error;
-                final String finalCode = deviceCode;
                 final List<String> finalPaths = paths;
                 main.post(new Runnable() {
                     @Override
@@ -786,32 +774,32 @@ public class DeviceActivity extends Activity {
                             showUploadMessage(finalError);
                             return;
                         }
-                        String target = BundleUploadRules.targetPath(finalCode, fileName);
+                        String target = BundleUploadRules.targetPath(fileName);
                         if (finalPaths != null && finalPaths.contains(target)) {
                             hideUploadBox();
-                            showDuplicateDialog(uri, fileName, fileSize, finalCode, cfg, finalPaths);
+                            showDuplicateDialog(uri, fileName, fileSize, cfg, finalPaths);
                             return;
                         }
-                        beginUpload(uri, fileName, fileSize, finalCode, cfg);
+                        beginUpload(uri, fileName, fileSize, cfg);
                     }
                 });
             }
         }, "bundle-upload-repo-check").start();
     }
 
-    /** 同名文件（8.7 / Q10）：弹窗提示，由用户选择重命名或取消，不静默覆盖。 */
+    /** 同名文件（8.7 / Q10）：仓库根目录已有同名文件时弹窗提示，由用户选择重命名或取消，不静默覆盖。 */
     private void showDuplicateDialog(final Uri uri, final String fileName, final long fileSize,
-                                     final String deviceCode, final BundleUploadConfig.Config cfg,
+                                     final BundleUploadConfig.Config cfg,
                                      final List<String> existingPaths) {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.upload_duplicate_title)
                 .setMessage(getString(R.string.upload_duplicate_message,
-                        BundleUploadRules.targetPath(deviceCode, fileName)))
+                        BundleUploadRules.targetPath(fileName)))
                 .setNegativeButton(R.string.action_cancel, null)
                 .setPositiveButton(R.string.upload_rename, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
-                        showRenameDialog(uri, fileName, fileSize, deviceCode, cfg, existingPaths);
+                        showRenameDialog(uri, fileName, fileSize, cfg, existingPaths);
                     }
                 })
                 .show();
@@ -819,7 +807,7 @@ public class DeviceActivity extends Activity {
 
     /** 重命名上传文件：只改仓库目标文件名，本地文件不改名、内容不变。 */
     private void showRenameDialog(final Uri uri, final String fileName, final long fileSize,
-                                  final String deviceCode, final BundleUploadConfig.Config cfg,
+                                  final BundleUploadConfig.Config cfg,
                                   final List<String> existingPaths) {
         final EditText input = new EditText(this);
         input.setText(fileName);
@@ -845,12 +833,12 @@ public class DeviceActivity extends Activity {
                                     return;
                                 }
                                 if (existingPaths.contains(
-                                        BundleUploadRules.targetPath(deviceCode, newName))) {
+                                        BundleUploadRules.targetPath(newName))) {
                                     toast(getString(R.string.upload_rename_duplicate));
                                     return;
                                 }
                                 dialog.dismiss();
-                                beginUpload(uri, newName, fileSize, deviceCode, cfg);
+                                beginUpload(uri, newName, fileSize, cfg);
                             }
                         });
             }
@@ -860,9 +848,9 @@ public class DeviceActivity extends Activity {
 
     /** 启动后台上传（BundleUploadManager 单例；进度/结果通过 onUploadStateChanged 回传）。 */
     private void beginUpload(final Uri uri, final String targetFileName, final long fileSize,
-                             final String deviceCode, final BundleUploadConfig.Config cfg) {
+                             final BundleUploadConfig.Config cfg) {
         boolean started = BundleUploadManager.get().start(this, cfg.repoId, cfg.token, uri,
-                targetFileName, fileSize, deviceCode, uploadDeleteLocalOnSuccess);
+                targetFileName, fileSize, uploadDeleteLocalOnSuccess);
         if (!started) {
             toast(getString(R.string.upload_busy));
             return;

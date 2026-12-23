@@ -3,7 +3,7 @@ package com.yu.remote;
 import org.json.JSONObject;
 
 /**
- * 回归测试：资产包上传（方案 A）纯规则——文件校验、仓库 ID、设备码、停机判断、LFS 选择、
+ * 回归测试：资产包上传（方案 A）纯规则——文件校验、仓库 ID、停机判断、LFS 选择、
  * 提交信息、配置编解码（remember 关闭不写 token）。
  *
  * 运行（仓库根目录，JDK 17）：
@@ -45,16 +45,6 @@ public class BundleUploadRulesTest {
         check("非法字符拒绝", BundleUploadRules.parseRepoId("owner/bad name") == null);
         check("首尾空格容忍", BundleUploadRules.parseRepoId(" owner/repo ")[0].equals("owner"));
 
-        // ---- 设备码校验（5.1 / 8.3）
-        String dev = "AIMK1_J2tiy6TNKLdyZg9ZBVqOohrBLPxE-TjwShoim09ULXA";
-        check("真实格式设备码通过", BundleUploadRules.validateDeviceCode(dev) == null);
-        check("空设备码拒绝", BundleUploadRules.validateDeviceCode("") != null);
-        check("null 设备码拒绝", BundleUploadRules.validateDeviceCode(null) != null);
-        check("含 / 拒绝", BundleUploadRules.validateDeviceCode("a/b") != null);
-        check("含 \\ 拒绝", BundleUploadRules.validateDeviceCode("a\\b") != null);
-        check("含 .. 拒绝", BundleUploadRules.validateDeviceCode("a..b") != null);
-        check("首尾空白拒绝", BundleUploadRules.validateDeviceCode(" abc ") != null);
-
         // ---- 停机判断（8.4）
         JSONObject stopped = new JSONObject("{\"state\":{\"running\":false,\"status\":\"stopped\",\"core\":{\"status\":\"ready\"}}}");
         check("stopped 不算运行", !BundleUploadRules.isDeviceRunning(stopped));
@@ -67,13 +57,20 @@ public class BundleUploadRulesTest {
         JSONObject running4 = new JSONObject("{\"state\":{\"core\":{\"status\":\"running\"}}}");
         check("core.status=running 判运行", BundleUploadRules.isDeviceRunning(running4));
 
-        // ---- LFS 判定 / 路径 / 提交信息
+        // ---- LFS 判定 / 路径 / 提交信息（直接上传到仓库根目录，不再使用设备码目录）
         check("64 KiB 以内用 inline", !BundleUploadRules.useLfs(64 * 1024));
         check("超过 64 KiB 走 LFS", BundleUploadRules.useLfs(64 * 1024 + 1));
-        check("目标路径 = 设备码/文件名", "AIMC/x.assets".equals(BundleUploadRules.targetPath("AIMC", "x.assets")));
-        check("合法目标路径", BundleUploadRules.isValidTargetPath("AIMK1_a/b.assets"));
-        check("目标路径不允许越级", !BundleUploadRules.isValidTargetPath("AIMK1/../a.assets"));
-        check("提交信息格式", "add: x.assets [AIMC]".equals(BundleUploadRules.commitMessage("x.assets", "AIMC")));
+        check("目标路径 = 原文件名", "x.assets".equals(BundleUploadRules.targetPath("x.assets")));
+        check("目标路径中文文件名", "资产包-20261223-033000.assets".equals(BundleUploadRules.targetPath("资产包-20261223-033000.assets")));
+        check("目标路径非法输入返回空串", "".equals(BundleUploadRules.targetPath(null)));
+        check("合法目标路径", BundleUploadRules.isValidTargetPath("x.assets"));
+        check("合法目标路径（大写后缀）", BundleUploadRules.isValidTargetPath("x.ASSETS"));
+        check("目标路径不允许子目录", !BundleUploadRules.isValidTargetPath("AIMK1_a/b.assets"));
+        check("目标路径不允许越级", !BundleUploadRules.isValidTargetPath("../a.assets"));
+        check("目标路径不允许反斜杠", !BundleUploadRules.isValidTargetPath("a\\b.assets"));
+        check("目标路径必须 .assets", !BundleUploadRules.isValidTargetPath("a.onnx"));
+        check("目标路径空拒绝", !BundleUploadRules.isValidTargetPath(""));
+        check("提交信息格式", "add: x.assets".equals(BundleUploadRules.commitMessage("x.assets")));
 
         // ---- 重命名文件名校验
         check("重命名合法 .assets", BundleUploadRules.validateTargetFileName("new-name.assets") == null);
