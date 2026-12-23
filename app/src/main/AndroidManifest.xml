@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- 自动更新：Android 8.0+ 安装新版本 APK 需要「安装未知应用」权限，由用户在系统设置中授权 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- GeckoView 内核所需权限 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -769,5 +771,14 @@
                 android:name="androidx.profileinstaller.ProfileInstallerInitializer"
                 android:value="androidx.startup" />
         </provider>
+
+        <!-- 自动更新：接收 PackageInstaller 会话的安装结果广播（PendingIntent 显式发往本包，不对外导出） -->
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yu.remote.action.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

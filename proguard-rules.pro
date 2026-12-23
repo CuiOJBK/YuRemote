@@ -9,6 +9,8 @@
 -keep class com.yu.remote.StoreActivity { *; }
 -keep class com.yu.remote.BundleUploadConfigActivity { *; }
 -keep class com.yu.remote.UploadGuideActivity { *; }
+# 自动更新：Manifest 注册的安装结果广播接收器（系统实例化）
+-keep class com.yu.remote.UpdateInstallReceiver { *; }
 
 # Activity 生命周期与点击回调由系统反射调用
 -keepclassmembers class * extends android.app.Activity {

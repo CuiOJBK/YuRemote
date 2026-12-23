@@ -5,6 +5,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.net.URI;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -215,5 +216,76 @@ final class UpdateRules {
             return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
         }
         return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    // ---- 下载/续传/校验的纯规则（UpdateDownloader 使用，JVM 可测）----
+
+    /** Range 请求头：从 offset 字节起续传。 */
+    static String rangeHeader(long offset) {
+        return "bytes=" + offset + "-";
+    }
+
+    /** 解析 206 响应的 Content-Range 起始字节（如 "bytes 100-999/1000" → 100）；不合法返回 -1。 */
+    static long contentRangeStart(String contentRange) {
+        if (contentRange == null) {
+            return -1L;
+        }
+        String s = contentRange.trim().toLowerCase(Locale.US);
+        if (!s.startsWith("bytes ")) {
+            return -1L;
+        }
+        String rest = s.substring(6).trim();
+        int dash = rest.indexOf('-');
+        if (dash <= 0) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(rest.substring(0, dash).trim());
+        } catch (NumberFormatException e) {
+            return -1L;
+        }
+    }
+
+    /** 把 Location（相对或绝对）基于当前 URL 解析为绝对 URL。 */
+    static String resolveUrl(String base, String location) {
+        String loc = location == null ? "" : location.trim();
+        if (loc.isEmpty()) {
+            return "";
+        }
+        try {
+            return new URL(new URL(base), loc).toString();
+        } catch (Exception e) {
+            return loc;
+        }
+    }
+
+    /** 期望 SHA-256 与实际值比较（忽略大小写；任一为空视为不等）。 */
+    static boolean digestEquals(String expected, String actual) {
+        return expected != null && actual != null && expected.trim().equalsIgnoreCase(actual.trim());
+    }
+
+    /** 下载文件名消毒：只保留字母数字与 . _ -，去路径穿越/开头点，兜底 YuRemote-update.apk。 */
+    static String safeApkFileName(String name) {
+        String raw = name == null ? "" : name.trim();
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == '-';
+            sb.append(ok ? c : '_');
+        }
+        String s = sb.toString();
+        int start = 0;
+        while (start < s.length() && s.charAt(start) == '.') {
+            start++;
+        }
+        s = s.substring(start);
+        if (s.isEmpty()) {
+            return "YuRemote-update.apk";
+        }
+        if (!s.toLowerCase(Locale.US).endsWith(".apk")) {
+            s = s + ".apk";
+        }
+        return s;
     }
 }

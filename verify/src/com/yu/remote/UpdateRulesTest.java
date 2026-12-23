@@ -180,6 +180,25 @@ public class UpdateRulesTest {
                     && UpdateRules.isAllowedApkUrl(live.apkUrls.get(0)));
         }
 
+        // ---- 下载/续传/文件名校验纯规则
+        check("rangeHeader", "bytes=123-".equals(UpdateRules.rangeHeader(123L)));
+        check("contentRangeStart 正常", UpdateRules.contentRangeStart("bytes 100-999/1000") == 100L);
+        check("contentRangeStart 0 起", UpdateRules.contentRangeStart("bytes 0-9/10") == 0L);
+        check("contentRangeStart 非法", UpdateRules.contentRangeStart("bytes */1000") == -1L
+                && UpdateRules.contentRangeStart(null) == -1L);
+        check("resolveUrl 绝对地址", "https://cdn.example.com/a.apk".equals(
+                UpdateRules.resolveUrl("https://github.com/x", "https://cdn.example.com/a.apk")));
+        check("resolveUrl 根相对", "https://a.com/full".equals(
+                UpdateRules.resolveUrl("https://a.com/x/y.apk", "/full")));
+        check("digestEquals 忽略大小写", UpdateRules.digestEquals("ABCDEF", "abcdef"));
+        check("digestEquals null 不等", !UpdateRules.digestEquals(null, "a") && !UpdateRules.digestEquals("a", null));
+        check("safeApkFileName 正常保留", "YuRemote-v3.0.7.apk".equals(
+                UpdateRules.safeApkFileName("YuRemote-v3.0.7.apk")));
+        String safe = UpdateRules.safeApkFileName("../../Yu Remote.apk");
+        check("safeApkFileName 去路径穿越", !safe.contains("/") && !safe.startsWith(".") && safe.endsWith(".apk"));
+        check("safeApkFileName 空兜底", "YuRemote-update.apk".equals(UpdateRules.safeApkFileName("")));
+        check("safeApkFileName 补 .apk", "abc.apk".equals(UpdateRules.safeApkFileName("abc")));
+
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         if (failed > 0) {
             System.exit(1);

@@ -806,3 +806,25 @@ adb shell settings put global package_verifier_enable 1
 - 文案：`strings_text.xml` `app_version` 由 v3.0.6 更新为 v3.0.7。
 - 回归测试：`verify/src/com/yu/remote/UpdateRulesTest.java`，56 项断言全 PASS（地址/白名单/合法与 14 种非法清单/版本比较/强制更新/格式化/主机提取），含一次真实联网回读（raw 源带 ts，解析出版本 307 / sha256 / 下载地址通过白名单）。
 - 构建验证：`scripts/build_apk.sh` 全流程通过，产物仍是 3.0.7（307），正式证书签名；dex 中存在「点按检查更新」「发现新版本 v」「update.json」等字符串，R8 未裁掉更新代码。发布新版本前需先把 build.gradle 升到 3.0.8（308）再走 `scripts/release.sh`。
+
+
+---
+
+## 14. APP 端自动更新：下载 + 校验 + 安装链路（2026-12-23）
+
+- 新增 `UpdateDownloader.java`（纯 Java，无 Android 依赖，可 JVM 测）：`download(destDir, manifest, progressListener, cancelFlag[, urlGate])`
+  - 目标目录 `filesDir/update/`，文件名经 `UpdateRules.safeApkFileName()` 消毒；残留 `*.apk.part` + `Range: bytes=<n>-` 续传（206 校验 `Content-Range` 起点；服务端返回 200 忽略 Range 时从头重下；416 丢弃分片）；`Accept-Encoding: identity`；不自动跟随重定向，逐跳校验主机白名单（301/302/303/307/308，最多 5 跳）；连接 8s / 读 20s；
+  - 边下边写盘，完成后校验 size + SHA-256，通过才改名为正式文件；哈希不符删除 `.part` 并换下一源；网络中断/取消保留 `.part`；已存在且 size+SHA-256 都对的成品直接复用；
+  - 生产入口用 `STRICT_GATE`（只允许 `UpdateRules.APK_HOSTS` 的 HTTPS），失败汇总各源原因。
+- `UpdateRules` 新增纯规则：`rangeHeader`、`contentRangeStart`、`resolveUrl`、`digestEquals`、`safeApkFileName`。
+- 新增 `UpdateInstaller.java`：`verifyApkFile()` 安装前复核（包名 == `com.yu.remote`、APK `versionCode == 清单 versionCode` 且高于当前、APK 签名证书 SHA-256 == 当前应用证书；API 28+ 用 `GET_SIGNING_CERTIFICATES`/`signingInfo`，以下用 `GET_SIGNATURES`）；`canInstall()`/`installPermissionIntent()` 处理 Android 8.0+「安装未知应用」；`install()` 用 `PackageInstaller` 会话（`MODE_FULL_INSTALL`，`openWrite("base.apk")` → `fsync` → `commit(PendingIntent)`，失败 `abandon`）。
+- 新增 `UpdateInstallReceiver`（Manifest 注册、`exported=false`、`proguard` keep）：`STATUS_PENDING_USER_ACTION` 拉起系统安装确认界面；`STATUS_SUCCESS` / 各 `STATUS_FAILURE_*` 交 `UpdateManager`。
+- 新增 `UpdateManager.java` 状态机：`IDLE→DOWNLOADING→VERIFYING→[NEED_PERMISSION]→INSTALLING→WAITING_USER→SUCCESS/FAILED/CANCELLED`；后台线程 `yu-update-dl` / `yu-update-install`；进度按 0~1000 单调上报；下载阶段可取消（保留 .part）；授权后 `resumeAfterPermission()` 继续；`retry()` 已校验包直接重装、否则续传下载；安装失败原因映射（BLOCKED/ABORTED/INVALID/CONFLICT/STORAGE/INCOMPATIBLE/TIMEOUT）；成功后删除已用安装包。
+- `AndroidManifest.xml`：新增 `REQUEST_INSTALL_PACKAGES` 权限与 `.UpdateInstallReceiver`；`proguard-rules.pro` keep 接收器。
+- `MainActivity`：发现新版本对话框按钮改为「下载并安装 / 稍后」；新增进度弹窗 `dialog_update_progress.xml`（标题/版本/进度条/状态/取消更新；非下载阶段隐藏取消）；`NEED_PERMISSION` 自动跳系统设置（`REQUEST_INSTALL_PERMISSION=1004`），返回已授权则继续、未授权提示失败；成功/失败/取消各自弹结果或 toast（失败带「重试」）；`onResume` 与后台状态对齐，`onDestroy` 解绑监听。
+- 回归测试：
+  - `UpdateRulesTest`：68 项全 PASS（新增 12 项续传/文件名规则）。
+  - `UpdateDownloaderTest`（本地 `HttpServer`）：24 项全 PASS——完整下载+SHA-256、成品复用（0 请求）、Range 续传（发 `bytes=100000-`、206 后 SHA 一致）、服务端忽略 Range 重下、哈希不符换源、全源失败无残留、`STRICT_GATE` 拒绝 http、重定向允许/越界拒绝、取消保留 `.part`、超大残留分片丢弃、短读报错保留 `.part`、HTTP 404、损坏旧成品替换。
+  - 实网自检（生产 `STRICT_GATE`，真实 `update.json` → GitHub Release 资产）：重定向到 `release-assets.githubusercontent.com`（在白名单内），95,705,645 B / 70 s 完成，SHA-256 与清单一致；jsDelivr 镜像清单亦返回 versionCode 307。
+- 构建验证：`scripts/build_apk.sh` 通过（rc=0），3.0.7（307）正式证书签名，产物 95,722,112 B；`aapt2 dump badging` 含 `REQUEST_INSTALL_PACKAGES`，`xmltree` 含 `.UpdateInstallReceiver exported=false`；dex 含 `UpdateInstallReceiver`、`INSTALL_RESULT`、安装文案。
+- 未执行：真机安装/覆盖升级冒烟（本机无 adb 设备）——需在手机验证：点版本号看到 3.0.8 清单 → 下载进度 → 校验 → 首次跳「安装未知应用」授权 → 返回继续 → 系统确认弹窗 → 覆盖安装成功重启；以及签名不一致（3.0.6 旧证书）应被 `verifyApkFile` 拦下并提示卸载重装。

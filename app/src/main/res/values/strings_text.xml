@@ -10,6 +10,10 @@
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
     <string name="app_version">v3.0.7</string>
+    <string name="update_dialog_title">正在更新</string>
+    <string name="update_dialog_name">应用更新</string>
+    <string name="update_status_prepare">准备下载…</string>
+    <string name="update_cancel">取消更新</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>

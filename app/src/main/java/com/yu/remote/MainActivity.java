@@ -190,6 +190,8 @@ public class MainActivity extends Activity {
     /** 移动数据下是否已确认开启预览，只问一次。 */
     private static final String KEY_PREVIEW_MOBILE_OK = "preview_mobile_ok";
     private static final int REQUEST_WIFI = 1003;
+    /** 自动更新：从「安装未知应用」系统设置页返回。 */
+    private static final int REQUEST_INSTALL_PERMISSION = 1004;
 
     private final Runnable pollTask = new Runnable() {
         @Override
@@ -303,6 +305,8 @@ public class MainActivity extends Activity {
                 checkForUpdates();
             }
         });
+        // 自动更新状态回调：下载/校验/安装进度与结果
+        UpdateManager.setListener(updateListener);
         deviceEntryButton = findViewById(R.id.deviceEntryButton);
         deviceEntryButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -471,6 +475,8 @@ public class MainActivity extends Activity {
         main.post(pollTask);
         // 前台才拉流（清单红线：后台必须断流）
         refreshPreview();
+        // 自动更新进度弹窗与后台状态对齐（可能从系统安装确认/授权页返回）
+        syncUpdateUi();
     }
 
     @Override
@@ -493,6 +499,8 @@ public class MainActivity extends Activity {
         }
         unregisterNetworkCallback();
         MdnsResolver.release();
+        UpdateManager.clearListener(updateListener);
+        dismissUpdateProgressDialog();
         pool.shutdownNow();
         netPool.shutdownNow();
         main.removeCallbacksAndMessages(null);
@@ -1688,6 +1696,15 @@ public class MainActivity extends Activity {
             if (base != null && !base.isEmpty()) {
                 adoptBase(base, "从扫描结果接入：" + base);
             }
+            return;
+        }
+        if (requestCode == REQUEST_INSTALL_PERMISSION) {
+            // 从「安装未知应用」设置页返回：已授权则继续安装，否则提示未授权
+            if (UpdateInstaller.canInstall(this)) {
+                UpdateManager.resumeAfterPermission(this);
+            } else {
+                UpdateManager.permissionDenied();
+            }
         }
     }
 
@@ -2213,8 +2230,23 @@ public class MainActivity extends Activity {
 
     /** 正在拉取版本清单，防止连点重复请求。 */
     private boolean updateChecking;
+    /** 更新进度弹窗与其控件（跟随 UpdateManager 状态刷新）。 */
+    private AlertDialog updateProgressDialog;
+    private ProgressBar updateProgressBar;
+    private TextView updateProgressStatus;
+    private TextView updateProgressCancel;
+    /** 已拉起过「安装未知应用」设置页，避免回到前台时反复跳转。 */
+    private boolean updatePermissionRequested;
 
-    /** 点按版本号：拉取 update.json，比较 versionCode 后弹窗展示结果（本步只到"拉清单"，不下载安装）。 */
+    /** UpdateManager 状态回调（主线程）。 */
+    private final UpdateManager.Listener updateListener = new UpdateManager.Listener() {
+        @Override
+        public void onUpdateState(int state, int progress, String detail) {
+            handleUpdateState(state, progress, detail);
+        }
+    };
+
+    /** 点按版本号：拉取 update.json，比较 versionCode 后弹窗展示结果；有新版可直接下载安装。 */
     private void checkForUpdates() {
         if (updateChecking) {
             return;
@@ -2246,7 +2278,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void showUpdateResult(UpdateRules.Manifest m) {
+    private void showUpdateResult(final UpdateRules.Manifest m) {
         int curCode = UpdateChecker.currentVersionCode(this);
         String curName = UpdateChecker.currentVersionName(this);
         if (curName == null || curName.isEmpty()) {
@@ -2254,7 +2286,8 @@ public class MainActivity extends Activity {
         }
         StringBuilder sb = new StringBuilder();
         String title;
-        if (UpdateRules.isUpdateAvailable(m, curCode)) {
+        boolean hasUpdate = UpdateRules.isUpdateAvailable(m, curCode);
+        if (hasUpdate) {
             title = "发现新版本 v" + m.versionName;
             sb.append("当前版本：v").append(curName).append("（").append(curCode).append("）\n");
             sb.append("最新版本：v").append(m.versionName).append("（").append(m.versionCode).append("）\n");
@@ -2278,7 +2311,7 @@ public class MainActivity extends Activity {
             if (!m.sourceHost.isEmpty()) {
                 sb.append("数据源：").append(m.sourceHost).append("\n");
             }
-            sb.append("\n下载与安装功能将在后续版本接入。");
+            sb.append("\n点击「下载并安装」将下载安装包并校验 SHA-256，随后交给系统安装器确认。");
         } else {
             title = "已是最新版本";
             sb.append("当前版本：v").append(curName).append("（").append(curCode).append("）\n");
@@ -2293,11 +2326,158 @@ public class MainActivity extends Activity {
                 sb.append("数据源：").append(m.sourceHost);
             }
         }
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(sb.toString().trim())
-                .setPositiveButton("确定", null)
-                .show();
+                .setCancelable(true);
+        if (hasUpdate) {
+            b.setPositiveButton("下载并安装", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    UpdateManager.start(MainActivity.this, m);
+                }
+            });
+            b.setNegativeButton("稍后", null);
+        } else {
+            b.setPositiveButton("确定", null);
+        }
+        b.show();
+    }
+
+    private void showUpdateProgressDialog() {
+        if (updateProgressDialog != null && updateProgressDialog.isShowing()) {
+            return;
+        }
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        View content = getLayoutInflater().inflate(R.layout.dialog_update_progress, null);
+        TextView nameView = (TextView) content.findViewById(R.id.updateProgressName);
+        updateProgressBar = (ProgressBar) content.findViewById(R.id.updateProgress);
+        updateProgressStatus = (TextView) content.findViewById(R.id.updateStatus);
+        updateProgressCancel = (TextView) content.findViewById(R.id.updateCancel);
+        updateProgressBar.setMax(1000);
+        String ver = UpdateManager.pendingVersionName();
+        nameView.setText(ver.isEmpty() ? getString(R.string.update_dialog_name) : "YuRemote v" + ver);
+        updateProgressCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                UpdateManager.cancel();
+            }
+        });
+        updateProgressDialog = new AlertDialog.Builder(this).setView(content).create();
+        // 更新进行中不允许误触关闭；下载阶段点「取消更新」可中断（已下载部分保留）
+        updateProgressDialog.setCancelable(false);
+        updateProgressDialog.setCanceledOnTouchOutside(false);
+        updateProgressDialog.show();
+    }
+
+    private void updateProgressUi(int state, int progress, String detail) {
+        if (updateProgressBar != null) {
+            updateProgressBar.setProgress(Math.max(0, Math.min(1000, progress)));
+        }
+        if (updateProgressStatus != null) {
+            updateProgressStatus.setText(detail == null || detail.isEmpty() ? "" : detail);
+        }
+        if (updateProgressCancel != null) {
+            // 只在下载阶段允许取消；校验/授权/等待系统确认阶段隐藏取消按钮
+            updateProgressCancel.setVisibility(state == UpdateManager.STATE_DOWNLOADING ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void dismissUpdateProgressDialog() {
+        if (updateProgressDialog != null) {
+            try {
+                if (updateProgressDialog.isShowing()) {
+                    updateProgressDialog.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
+            updateProgressDialog = null;
+        }
+        updateProgressBar = null;
+        updateProgressStatus = null;
+        updateProgressCancel = null;
+    }
+
+    /** UpdateManager 状态变化（下载进度/校验/授权/等系统确认/成功/失败/取消）。 */
+    private void handleUpdateState(final int state, final int progress, final String detail) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        switch (state) {
+            case UpdateManager.STATE_DOWNLOADING:
+            case UpdateManager.STATE_VERIFYING:
+            case UpdateManager.STATE_INSTALLING:
+            case UpdateManager.STATE_WAITING_USER:
+                showUpdateProgressDialog();
+                updateProgressUi(state, progress, detail);
+                break;
+            case UpdateManager.STATE_NEED_PERMISSION:
+                showUpdateProgressDialog();
+                updateProgressUi(state, progress, detail);
+                if (!updatePermissionRequested) {
+                    updatePermissionRequested = true;
+                    Intent i = UpdateInstaller.installPermissionIntent(this);
+                    if (i == null) {
+                        UpdateManager.resumeAfterPermission(this);
+                    } else {
+                        try {
+                            startActivityForResult(i, REQUEST_INSTALL_PERMISSION);
+                        } catch (Throwable t) {
+                            UpdateManager.permissionDenied();
+                        }
+                    }
+                }
+                break;
+            case UpdateManager.STATE_SUCCESS:
+                updatePermissionRequested = false;
+                dismissUpdateProgressDialog();
+                new AlertDialog.Builder(this)
+                        .setTitle("安装完成")
+                        .setMessage("新版本已安装。若界面仍显示旧版本信息，请重新打开应用。")
+                        .setPositiveButton("确定", null)
+                        .show();
+                break;
+            case UpdateManager.STATE_FAILED:
+                updatePermissionRequested = false;
+                dismissUpdateProgressDialog();
+                new AlertDialog.Builder(this)
+                        .setTitle("更新未完成")
+                        .setMessage(detail == null || detail.isEmpty() ? "未知错误" : detail)
+                        .setPositiveButton("重试", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                UpdateManager.retry(MainActivity.this);
+                            }
+                        })
+                        .setNegativeButton("关闭", null)
+                        .show();
+                break;
+            case UpdateManager.STATE_CANCELLED:
+                updatePermissionRequested = false;
+                dismissUpdateProgressDialog();
+                Toast.makeText(this, detail == null || detail.isEmpty() ? "已取消更新" : detail,
+                        Toast.LENGTH_SHORT).show();
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** 回到前台时与 UpdateManager 对齐：进行中则恢复进度弹窗，否则关闭残留弹窗。 */
+    private void syncUpdateUi() {
+        if (UpdateManager.isInProgress()) {
+            int s = UpdateManager.getState();
+            showUpdateProgressDialog();
+            updateProgressUi(s, UpdateManager.getProgress(), UpdateManager.getDetail());
+            if (s == UpdateManager.STATE_NEED_PERMISSION && !updatePermissionRequested) {
+                handleUpdateState(s, UpdateManager.getProgress(), UpdateManager.getDetail());
+            }
+        } else {
+            dismissUpdateProgressDialog();
+            updatePermissionRequested = false;
+        }
     }
 
     private void askMobilePreviewConsent() {
