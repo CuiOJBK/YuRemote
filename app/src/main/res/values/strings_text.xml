@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.1</string>
+    <string name="app_version">v3.0.2</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>
@@ -312,4 +312,23 @@
     <string name="upload_rename_duplicate">仓库中仍存在同名文件，请更换文件名</string>
     <string name="upload_pick_none">没有可用的文件选择器</string>
     <string name="upload_pick_invalid">选择的文件无法上传：%1$s</string>
+    <!-- 从魔搭仓库下载资产包到本地 -->
+    <string name="action_download_assets">从仓库下载资产包</string>
+    <string name="download_progress_title">资产包下载</string>
+    <string name="download_busy">正在下载中，请等待完成</string>
+    <string name="download_listing">正在读取仓库中的资产包…</string>
+    <string name="download_list_failed">读取仓库资产包失败：%1$s</string>
+    <string name="download_none_in_repo">仓库中没有可下载的资产包（.assets）</string>
+    <string name="download_select_title">选择要下载的资产包</string>
+    <string name="download_asset_item">%1$s · %2$s</string>
+    <string name="download_pick_none">没有可用的保存位置选择器</string>
+    <string name="download_waiting">正在准备下载…</string>
+    <string name="download_cancel">取消下载</string>
+    <string name="download_cancelled">已取消下载</string>
+    <string name="download_failed">下载失败：%1$s</string>
+    <string name="download_success_summary">下载成功
+仓库：%1$s
+资产包：%2$s
+大小：%3$s
+保存位置：%4$s</string>
 </resources>

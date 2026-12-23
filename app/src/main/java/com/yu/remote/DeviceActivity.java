@@ -44,6 +44,7 @@ public class DeviceActivity extends Activity {
     private static final String KEY_BASE = "base_url";
     private static final int REQUEST_ASSET_FILE = 2001;
     private static final int REQUEST_UPLOAD_FILE = 2002;
+    private static final int REQUEST_DOWNLOAD_SAVE = 2003;
     private static final long POLL_INTERVAL_MS = 3000L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -76,9 +77,28 @@ public class DeviceActivity extends Activity {
         }
     };
 
+    // 从魔搭仓库下载资产包到本地（与上传同构）
+    private View downloadAssetsButton;
+    private View downloadProgressBox;
+    private TextView downloadProgressText;
+    private ProgressBar downloadProgressBar;
+    private TextView downloadCancelButton;
+    private boolean downloadPreparing;
+    private ModelScopeWriteClient.AssetFile pendingDownloadAsset;
+    private String pendingDownloadRepoId;
+    private String pendingDownloadToken;
+    private final BundleDownloadManager.Listener downloadListener = new BundleDownloadManager.Listener() {
+        @Override
+        public void onDownloadStateChanged(BundleDownloadManager.State state) {
+            renderDownloadState(state);
+        }
+    };
+
     private boolean assetBusy;
     /** 已写入操作日志的最近一次上传结果（避免 onResume 恢复显示时重复记日志）。 */
     private BundleUploadManager.Result lastLoggedUploadResult;
+    /** 已写入操作日志的最近一次下载结果（同上）。 */
+    private BundleDownloadManager.Result lastLoggedDownloadResult;
     private boolean polling;
     private Dialog simDialog;
     private Dialog exportDoneDialog;
@@ -120,6 +140,11 @@ public class DeviceActivity extends Activity {
         uploadProgressText = (TextView) findViewById(R.id.uploadProgressText);
         uploadProgressBar = (ProgressBar) findViewById(R.id.uploadProgressBar);
         uploadCancelButton = (TextView) findViewById(R.id.uploadCancelButton);
+        downloadAssetsButton = findViewById(R.id.downloadAssetsButton);
+        downloadProgressBox = findViewById(R.id.downloadProgressBox);
+        downloadProgressText = (TextView) findViewById(R.id.downloadProgressText);
+        downloadProgressBar = (ProgressBar) findViewById(R.id.downloadProgressBar);
+        downloadCancelButton = (TextView) findViewById(R.id.downloadCancelButton);
 
         statusDetail.setText(client.baseUrl());
 
@@ -168,6 +193,18 @@ public class DeviceActivity extends Activity {
                 BundleUploadManager.get().cancel();
             }
         });
+        downloadAssetsButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startDownloadAssets();
+            }
+        });
+        downloadCancelButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                BundleDownloadManager.get().cancel();
+            }
+        });
     }
 
     @Override
@@ -179,6 +216,8 @@ public class DeviceActivity extends Activity {
         // 上传在进程级单例中执行：回到页面时恢复进度/结果显示（切后台继续上传）
         BundleUploadManager.get().addListener(uploadListener);
         renderUploadState(BundleUploadManager.get().snapshot());
+        BundleDownloadManager.get().addListener(downloadListener);
+        renderDownloadState(BundleDownloadManager.get().snapshot());
     }
 
     @Override
@@ -186,6 +225,7 @@ public class DeviceActivity extends Activity {
         polling = false;
         main.removeCallbacks(pollTask);
         BundleUploadManager.get().removeListener(uploadListener);
+        BundleDownloadManager.get().removeListener(downloadListener);
         super.onPause();
     }
 
@@ -423,6 +463,14 @@ public class DeviceActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_DOWNLOAD_SAVE
+                && (resultCode != RESULT_OK || data == null || data.getData() == null)) {
+            // 用户取消「另存为」：清掉待下载资产包与临时持有的令牌引用
+            pendingDownloadAsset = null;
+            pendingDownloadRepoId = null;
+            pendingDownloadToken = null;
+            return;
+        }
         if (resultCode != RESULT_OK || data == null) {
             return;
         }
@@ -434,6 +482,8 @@ public class DeviceActivity extends Activity {
             startImportAssets(uri);
         } else if (requestCode == REQUEST_UPLOAD_FILE) {
             onUploadAssetPicked(uri);
+        } else if (requestCode == REQUEST_DOWNLOAD_SAVE) {
+            onDownloadSavePicked(uri);
         }
     }
 
@@ -913,6 +963,211 @@ public class DeviceActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle(R.string.upload_progress_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.action_confirm_done, null)
+                .show();
+    }
+
+    // ------------------------------------------------------------ 从魔搭仓库下载资产包到本地
+
+    /** 设备管理页「从仓库下载资产包」：复用魔搭配置（未配置跳配置页），读取仓库中的 .assets 列表供选择。 */
+    private void startDownloadAssets() {
+        if (BundleDownloadManager.get().isRunning() || downloadPreparing) {
+            toast(getString(R.string.download_busy));
+            return;
+        }
+        final BundleUploadConfig.Config cfg = BundleUploadConfig.load(this);
+        if (TextUtils.isEmpty(cfg.repoId) || TextUtils.isEmpty(cfg.token)
+                || BundleUploadRules.parseRepoId(cfg.repoId) == null) {
+            toast(getString(R.string.upload_need_config));
+            startActivity(new Intent(DeviceActivity.this, BundleUploadConfigActivity.class));
+            return;
+        }
+        downloadPreparing = true;
+        showDownloadPreparing(R.string.download_listing);
+        final String repoId = cfg.repoId;
+        final String token = cfg.token;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String error = null;
+                List<ModelScopeWriteClient.AssetFile> files = null;
+                try {
+                    files = ModelScopeWriteClient.listAssetFiles(repoId, token);
+                } catch (ModelScopeWriteClient.WriteException e) {
+                    error = e.getMessage();
+                }
+                final String finalError = error;
+                final List<ModelScopeWriteClient.AssetFile> finalFiles = files;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        downloadPreparing = false;
+                        hideDownloadBox();
+                        if (isFinishing()) {
+                            return;
+                        }
+                        if (finalError != null) {
+                            log("读取仓库资产包失败：" + finalError);
+                            showDownloadMessage(getString(R.string.download_list_failed, finalError));
+                            return;
+                        }
+                        if (finalFiles == null || finalFiles.isEmpty()) {
+                            showDownloadMessage(getString(R.string.download_none_in_repo));
+                            return;
+                        }
+                        showDownloadAssetPicker(repoId, token, finalFiles);
+                    }
+                });
+            }
+        }, "bundle-download-list").start();
+    }
+
+    /** 资产包选择弹窗（「指定资产包」）：列出仓库中全部 .assets 路径与大小。 */
+    private void showDownloadAssetPicker(final String repoId, final String token,
+                                         final List<ModelScopeWriteClient.AssetFile> files) {
+        final String[] labels = new String[files.size()];
+        for (int i = 0; i < files.size(); i++) {
+            ModelScopeWriteClient.AssetFile f = files.get(i);
+            labels[i] = getString(R.string.download_asset_item, f.path,
+                    BundleUploadManager.formatSize(f.size));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.download_select_title)
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        onDownloadAssetChosen(repoId, token, files.get(which));
+                    }
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    /** 用户指定资产包后，打开系统「另存为」界面，由用户指定本地保存位置与文件名。 */
+    private void onDownloadAssetChosen(String repoId, String token,
+                                       ModelScopeWriteClient.AssetFile file) {
+        pendingDownloadAsset = file;
+        pendingDownloadRepoId = repoId;
+        pendingDownloadToken = token;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_TITLE, BundleDownloadRules.suggestLocalFileName(file.path));
+        try {
+            startActivityForResult(intent, REQUEST_DOWNLOAD_SAVE);
+        } catch (RuntimeException e) {
+            pendingDownloadAsset = null;
+            showDownloadMessage(getString(R.string.download_pick_none));
+        }
+    }
+
+    /** 「另存为」返回保存位置（content:// 文档 URI）后开始后台下载。 */
+    private void onDownloadSavePicked(Uri uri) {
+        if (uri == null) {
+            return;
+        }
+        if (BundleDownloadManager.get().isRunning()) {
+            toast(getString(R.string.download_busy));
+            return;
+        }
+        ModelScopeWriteClient.AssetFile file = pendingDownloadAsset;
+        String repoId = pendingDownloadRepoId;
+        String token = pendingDownloadToken;
+        pendingDownloadAsset = null;
+        pendingDownloadRepoId = null;
+        pendingDownloadToken = null;
+        if (file == null || TextUtils.isEmpty(repoId) || TextUtils.isEmpty(token)) {
+            return;
+        }
+        startBundleDownload(repoId, token, file, uri);
+    }
+
+    private void startBundleDownload(String repoId, String token,
+                                     ModelScopeWriteClient.AssetFile file, Uri uri) {
+        boolean started = BundleDownloadManager.get().start(this, repoId, token, file.path,
+                file.size, file.sha256, uri, BundleDownloadRules.baseName(file.path));
+        if (!started) {
+            toast(getString(R.string.download_busy));
+            return;
+        }
+        log("开始从仓库下载资产包：" + repoId + "/" + file.path);
+        renderDownloadState(BundleDownloadManager.get().snapshot());
+    }
+
+    private void showDownloadPreparing(int textRes) {
+        downloadProgressBox.setVisibility(View.VISIBLE);
+        downloadProgressBar.setProgress(0);
+        downloadProgressText.setText(textRes);
+        downloadCancelButton.setVisibility(View.GONE);
+        refreshDownloadButtons();
+    }
+
+    private void hideDownloadBox() {
+        downloadProgressBox.setVisibility(View.GONE);
+        refreshDownloadButtons();
+    }
+
+    private void refreshDownloadButtons() {
+        boolean running = BundleDownloadManager.get().isRunning();
+        setButtonEnabled(downloadAssetsButton, !running && !downloadPreparing);
+    }
+
+    /** 下载状态 / 结果显示（与后台上传共用同一套展示风格）。 */
+    private void renderDownloadState(BundleDownloadManager.State st) {
+        if (downloadProgressBox == null) {
+            return;
+        }
+        if (!st.running && st.result == null) {
+            downloadProgressBox.setVisibility(View.GONE);
+            refreshDownloadButtons();
+            return;
+        }
+        downloadProgressBox.setVisibility(View.VISIBLE);
+        if (st.running) {
+            downloadProgressBar.setProgress(st.progress);
+            downloadProgressText.setText(st.message);
+            downloadCancelButton.setVisibility(View.VISIBLE);
+            downloadCancelButton.setEnabled(true);
+            downloadCancelButton.setText(R.string.download_cancel);
+            refreshDownloadButtons();
+            return;
+        }
+        BundleDownloadManager.Result r = st.result;
+        downloadCancelButton.setVisibility(View.GONE);
+        if (r.ok) {
+            downloadProgressBar.setProgress(100);
+            downloadProgressText.setText(getString(R.string.download_success_summary,
+                    r.repoId, r.path, BundleUploadManager.formatSize(r.sizeBytes),
+                    TextUtils.isEmpty(r.savedPath) ? r.savedName : r.savedPath));
+            if (r != lastLoggedDownloadResult) {
+                lastLoggedDownloadResult = r;
+                log("下载成功：" + r.savedPath);
+            }
+        } else if (r.cancelled) {
+            downloadProgressBar.setProgress(0);
+            downloadProgressText.setText(R.string.download_cancelled);
+            if (r != lastLoggedDownloadResult) {
+                lastLoggedDownloadResult = r;
+                log("已取消下载资产包");
+            }
+        } else {
+            downloadProgressBar.setProgress(0);
+            downloadProgressText.setText(getString(R.string.download_failed, r.errorMessage));
+            if (r != lastLoggedDownloadResult) {
+                lastLoggedDownloadResult = r;
+                log("下载失败：" + r.errorMessage);
+            }
+        }
+        refreshDownloadButtons();
+    }
+
+    private void showDownloadMessage(String message) {
+        if (isFinishing()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.download_progress_title)
                 .setMessage(message)
                 .setPositiveButton(R.string.action_confirm_done, null)
                 .show();

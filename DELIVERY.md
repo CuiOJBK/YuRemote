@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.1`，`versionCode = 301` |
+| 版本 | `versionName = 3.0.2`，`versionCode = 302` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,31 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 3.2 从仓库下载资产包到本地（3.0.2 / 302）
+
+检查结论：此前项目只有「导入资产包」（选本机文件上传到 YU 设备）与「上传本机资产包」（上传到魔搭仓库），**没有**从仓库下载资产包到本地的功能，本次新增。未改动模型仓库（`StoreActivity` / `ModelScopeStore`）与上传链路（`BundleUploadManager` / `BundleUploadConfig` / `BundleUploadConfigActivity` 逻辑）。
+
+**新增文件**
+- `BundleDownloadRules`：纯规则（可 JVM 测）——`.assets` 资产包识别（排除目录）、basename / 建议保存文件名（替换非法字符）、下载直链构造（逐段 URL 编码）、重定向 `Location` 解析（绝对 / 协议相对 / 站内绝对 / 相对）、鉴权主机判断（`modelscope.cn` / `modelscope.com` 及其子域才带令牌，仿冒后缀不算）、HTTPS 限制、保存位置 URI → 可读路径（`primary:Download/…` → `/storage/emulated/0/Download/…`，`raw:`、SD 卡卷、未知回退文件名）。
+- `BundleDownloadClient`：下载客户端——`GET /models/{repo}/resolve/master/{path}`，Bearer + `m_session_id` Cookie 仅发给魔搭域名；手动跟随最多 5 次重定向并拒绝降级 http（CDN 跳转不携带令牌）；流式写入并实时计算 SHA-256，完成后校验大小与 SHA-256（`KIND_VERIFY`）；401/403/404/429/5xx/网络异常 / 取消与 `ModelScopeWriteClient` 同一套分类与文案。
+- `BundleDownloadManager`：进程级下载会话单例（与 `BundleUploadManager` 同构）——后台线程下载、运行中拒绝重复发起、进度 / 消息快照、取消、监听回调；成功前关闭输出流并回读保存文件名；失败 / 取消自动删除已创建的目标文档（不留半成品）；异常文案对令牌脱敏。
+- `verify/src/com/yu/remote/BundleDownloadRulesTest.java`：36 项断言全 PASS。
+
+**修改文件**
+- `ModelScopeWriteClient`：新增 `AssetFile` 与 `listAssetFiles(repoId, token)`（复用同一鉴权与错误分类，过滤 `.assets`、排除目录、按路径排序）。
+- `DeviceActivity` + `activity_device.xml` + `strings_text.xml`：资产卡新增「从仓库下载资产包」按钮；新增下载进度 / 结果卡片（进度条 + 取消下载）；流程：未配置 → toast 并跳魔搭上传设置（不发请求）→ 读取仓库 `.assets` 列表（失败弹窗「读取仓库资产包失败：原因」并记日志，空则提示「仓库中没有可下载的资产包（.assets）」）→ 选择资产包弹窗（路径 · 大小）→ 系统「另存为」`ACTION_CREATE_DOCUMENT` 指定本地保存位置与文件名（取消返回不启动下载）→ 后台下载 → 进度「正在下载 x% · 已下 / 总量」→ 成功显示仓库 / 资产包 / 大小 / 保存位置；失败显示「下载失败：原因」；取消显示「已取消下载」；操作日志去重。
+- `app/build.gradle` `versionName 3.0.2`（302）；`strings_text.xml` `app_version = v3.0.2`。
+
+**真机验证（NX629J，3.0.2/302，临时私有仓库 `C995411602/yu_asset_upload_test_tmp`）**
+- 入口：设备管理页资产卡出现「从仓库下载资产包」。
+- 列表：点入口 → 「选择要下载的资产包」列出仓库 8 个 `.assets`（路径 + 大小）。
+- 指定位置 + 成功：选 `renamed-033000.assets` → 系统另存为进入 `Download/YUv2资产包` → 保存 → 「下载成功 仓库：… 资产包：AIMK1…/renamed-033000.assets 大小：80.0 KB 保存位置：/storage/emulated/0/Download/YUv2资产包/renamed-033000.assets」；下载文件 81,920 字节，sha256 `69a6f8…b00b` 与仓库记录一致。
+- 大文件：选 200 MB `资产包-20261223-040500.assets` → 进度 35% → 下载成功、大小 209,715,200 一致。
+- 取消：下载 100 MB 时在 9% 点「取消下载」→ 显示「已取消下载」、日志「已取消下载资产包」、本地无残留文件，按钮恢复可用。
+- 失败：配置指向不存在仓库 → 弹窗「读取仓库资产包失败：仓库不存在或当前令牌无权访问」并记日志。
+- 未配置 / 取消另存为：临时移走配置文件后点入口 → 跳转魔搭上传设置页；另存为界面按返回 → 回到设备管理页，不启动下载、无残留状态。
+- 未在真机覆盖：下载中途断网（与取消同路径的异常清理；下载速度太快未能在中途断网）、选定位置无写入权限（`RuntimeException` 分支）。
 
 ## 3.1 资产包上传到魔搭仓库（方案 A）（3.0.1 / 301）
 

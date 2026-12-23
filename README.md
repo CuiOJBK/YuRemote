@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `3.0.1`（versionCode 301） |
+| 当前版本 | `3.0.2`（versionCode 302） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YuRemote-最终版.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a） |
@@ -50,8 +50,8 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 - **有线网络状态**：Wi-Fi 页内内联显示「有线网络」已连接 / 未连接与 IP
 - **手机热点引导**：提示热点名称与密码，支持复制、跳转系统热点设置，返回时自动检测
 - **设备 IP 一键使用**：Wi-Fi 状态卡「使用」按钮把设备 `IP:8080` 回填首页后台地址
-- **设备管理页**：网页控制中心入口、资产包导入 / 导出 / **上传本机资产包**、运行详情（性能 / 授权 / 最后错误）、操作日志
-- **资产包**：导出流式写入下载目录；导入通过系统文件选择器选 `.assets` / `.yuai-assets` / `.zip`，分块上传后导入；资产操作前要求设备已停止运行；**上传到魔搭仓库**：需先填魔搭私有仓库 ID 与访问令牌（`魔搭上传设置`，可一键创建私有仓库），上传前校验 `.assets` 后缀 / 非空 / ≤ 1 GiB + 2 MiB + 128 KiB、设备停机、隐私提示（3 秒倒计时）、仓库必须私有、同名弹窗重命名；后台线程流式上传（> 64 KiB 走 LFS），进度实时显示、可取消且不留服务端残留；成功后自动删除本地导出文件（用户自选的其他文件保留）
+- **设备管理页**：网页控制中心入口、资产包导入 / 导出 / **上传本机资产包** / **从仓库下载资产包**、运行详情（性能 / 授权 / 最后错误）、操作日志
+- **资产包**：导出流式写入下载目录；导入通过系统文件选择器选 `.assets` / `.yuai-assets` / `.zip`，分块上传后导入；资产操作前要求设备已停止运行；**上传到魔搭仓库**：需先填魔搭私有仓库 ID 与访问令牌（`魔搭上传设置`，可一键创建私有仓库），上传前校验 `.assets` 后缀 / 非空 / ≤ 1 GiB + 2 MiB + 128 KiB、设备停机、隐私提示（3 秒倒计时）、仓库必须私有、同名弹窗重命名；后台线程流式上传（> 64 KiB 走 LFS），进度实时显示、可取消且不留服务端残留；成功后自动删除本地导出文件（用户自选的其他文件保留）；**从仓库下载资产包**：复用「魔搭上传设置」的仓库与令牌（未配置时跳配置页），列出仓库中全部 `.assets` 供选择，再用系统「另存为」指定本地保存位置与文件名；后台线程流式下载（令牌只发给魔搭域名，重定向到 CDN 不携带、拒绝降级 http），进度实时显示、可取消，边下边算 SHA-256 并与仓库记录的大小 / SHA-256 校验；成功显示保存位置，失败 / 取消显示原因并自动删除半成品文件
 - **授权激活**：由授权门触发（无常规入口），支持设备码复制、激活码输入（大小写不敏感、自动去空格）、上次输入回填
 
 ### 其它
@@ -102,7 +102,7 @@ adb install -r build/YuRemote.apk
 - **Wi-Fi 配置**：操作设备端网络（扫描 / 连接 / AP 热点 / 恢复默认 / 客户端模式）；手机热点引导中提示的热点名与密码是默认值 `YUAI / 12345678`。
 - **局域网黑名单**：仅支持单个 IPv4（不能填网段）；拉黑 / 清除均需确认；设备端缺少 iptables 时规则会被保存但不会实际拦截，界面会提示。
 - **模型仓库**：进入前先 `GET /api/state` 校验后台连接；目录按仓库实际文件夹层级浏览（根层级仅文件夹入口，进入文件夹后再展示其中模型，标题栏返回键 / 系统返回键 / 页内「‹ 返回上一级」均可退回上级）；格式筛选为「全部 / ONNX / RKNN / HEF / ENGINE」，未知格式仅在「全部」中兜底展示；同一时间只允许一个下载；点「下载」弹出模型详情弹窗显示进度与「导入」按钮（未完成灰色禁用，完成变蓝可点）；导入成功后自动删除本地已下载文件（失败保留可重试）；打开 APP / 进入仓库时清理 `cache/store` 中遗留下载文件。
-- **魔搭上传设置**：仓库 ID 与访问令牌保存在 `Download/YUv2资产包/yu_asset_upload_config.json`（明文、不加密）；关闭「记住」时令牌只保留在本次进程内、不写文件；上传只允许私有仓库，目标路径 `<实时设备码>/<文件名>.assets`，只新增不改动仓库其他文件。
+- **魔搭上传设置**：仓库 ID 与访问令牌保存在 `Download/YUv2资产包/yu_asset_upload_config.json`（明文、不加密）；关闭「记住」时令牌只保留在本次进程内、不写文件；上传只允许私有仓库，目标路径 `<实时设备码>/<文件名>.assets`，只新增不改动仓库其他文件。该配置同时用于「从仓库下载资产包」（列出 / 下载私有仓库中的 `.assets`，仓库需为本人账号下有权访问的仓库）。
 - **主题**：标题栏切换后写入 `yu_remote / ui_theme`，默认深色。
 
 ## 二次开发
@@ -111,7 +111,7 @@ adb install -r build/YuRemote.apk
 - **命令行**：`bash scripts/build_apk.sh`，产物在 `build/YuRemote-最终版.apk`（脚本会清空 `build/`）
 - 接口集中在 `ApiClient.request()` 与 `ApiClient.importModel()`；扫描行为在 `NetworkScanner`（`MAX_HOSTS` / `threadCount` / `fingerprint()`）；主题校验 `python scripts/theme_check.py`；授权链路联调可用 `scripts/mock_license_server.py`
 - 新增 Activity 必须在根目录 `proguard-rules.pro` 里 keep，否则 R8 混淆后无法启动
-- 回归测试：`verify/src/com/yu/remote/StoreNamingTest.java`（JVM 直接运行）校验模型仓库导入文件名只取 basename、不带父目录/路径；`verify/src/com/yu/remote/StoreCleanupTest.java` 校验遗留下载文件（含 `.part` / 旧命名）清理与幂等；`verify/src/com/yu/remote/BundleUploadRulesTest.java` 校验资产包上传纯规则（文件校验 / 仓库 ID / 设备码 / 停机判断 / LFS 阈值 / 配置编解码，41 项）；`verify/src/com/yu/remote/ModelScopeWriteClientTest.java` 校验手写 Base64 与可见性常量（8 项）
+- 回归测试：`verify/src/com/yu/remote/StoreNamingTest.java`（JVM 直接运行）校验模型仓库导入文件名只取 basename、不带父目录/路径；`verify/src/com/yu/remote/StoreCleanupTest.java` 校验遗留下载文件（含 `.part` / 旧命名）清理与幂等；`verify/src/com/yu/remote/BundleUploadRulesTest.java` 校验资产包上传纯规则（文件校验 / 仓库 ID / 设备码 / 停机判断 / LFS 阈值 / 配置编解码，41 项）；`verify/src/com/yu/remote/ModelScopeWriteClientTest.java` 校验手写 Base64 与可见性常量（8 项）；`verify/src/com/yu/remote/BundleDownloadRulesTest.java` 校验资产包下载纯规则（`.assets` 识别 / 下载直链编码 / 重定向解析 / 鉴权主机判断 / 建议文件名 / 保存位置描述，36 项）
 
 ## 常见问题
 

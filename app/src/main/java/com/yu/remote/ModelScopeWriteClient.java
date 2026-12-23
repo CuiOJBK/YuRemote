@@ -12,6 +12,8 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -157,6 +159,61 @@ final class ModelScopeWriteClient {
             }
         }
         return paths;
+    }
+
+    /** 仓库内资产包条目（资产包下载用）：路径、大小与服务端给出的 SHA-256。 */
+    static final class AssetFile {
+        final String path;
+        final long size;
+        final String sha256;
+
+        AssetFile(String path, long size, String sha256) {
+            this.path = path == null ? "" : path;
+            this.size = size;
+            this.sha256 = sha256 == null ? "" : sha256;
+        }
+
+        String fileName() {
+            return BundleDownloadRules.baseName(path);
+        }
+    }
+
+    /**
+     * 列出仓库中全部可下载的 .assets 资产包（与上传同一套鉴权 / 错误分类），按路径排序。
+     * 目录（Type=tree）与非 .assets 文件被忽略。
+     */
+    static List<AssetFile> listAssetFiles(String repoId, String token) throws WriteException {
+        Resp r = request("GET", "/api/v1/models/" + repoId
+                + "/repo/files?Revision=master&Recursive=true", token, null, READ_TIMEOUT_MS);
+        if (!r.ok()) {
+            throw mapError(r, token, "读取仓库文件列表失败");
+        }
+        List<AssetFile> out = new ArrayList<AssetFile>();
+        JSONObject data = r.json == null ? null : r.json.optJSONObject("Data");
+        JSONArray files = data == null ? null : data.optJSONArray("Files");
+        if (files != null) {
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject f = files.optJSONObject(i);
+                if (f == null) {
+                    continue;
+                }
+                if ("tree".equalsIgnoreCase(f.optString("Type", ""))) {
+                    continue;
+                }
+                String path = f.optString("Path", "");
+                if (!BundleDownloadRules.isAssetFile(path)) {
+                    continue;
+                }
+                out.add(new AssetFile(path, f.optLong("Size", 0L), f.optString("Sha256", "")));
+            }
+        }
+        Collections.sort(out, new Comparator<AssetFile>() {
+            @Override
+            public int compare(AssetFile a, AssetFile b) {
+                return a.path.compareTo(b.path);
+            }
+        });
+        return out;
     }
 
     // ------------------------------------------------------------ 上传

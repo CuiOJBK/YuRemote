@@ -222,6 +222,18 @@
                         android:textColor="?attr/yu_accent"
                         android:textSize="13sp" />
                 </LinearLayout>
+
+                <!-- 从魔搭仓库下载资产包到本地 -->
+                <TextView
+                    android:id="@+id/downloadAssetsButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:gravity="center"
+                    android:text="@string/action_download_assets"
+                    android:textColor="?attr/yu_accent"
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <!-- 资产包上传进度 / 结果（后台上传期间由 BundleUploadManager 驱动） -->
@@ -270,6 +282,56 @@
                     android:background="@drawable/bg_button_ghost"
                     android:gravity="center"
                     android:text="@string/upload_cancel"
+                    android:textColor="?attr/yu_text_secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- 从仓库下载资产包进度 / 结果（后台下载期间由 BundleDownloadManager 驱动） -->
+            <LinearLayout
+                android:id="@+id/downloadProgressBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/download_progress_title"
+                    android:textColor="?attr/yu_text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/downloadProgressText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="@string/download_waiting"
+                    android:textColor="?attr/yu_text_primary"
+                    android:textSize="13sp" />
+
+                <ProgressBar
+                    android:id="@+id/downloadProgressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/bg_adapt_progress" />
+
+                <TextView
+                    android:id="@+id/downloadCancelButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:gravity="center"
+                    android:text="@string/download_cancel"
                     android:textColor="?attr/yu_text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
