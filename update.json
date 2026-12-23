@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 313,
-  "versionName": "3.0.13",
-  "tag": "v3.0.13",
+  "versionCode": 314,
+  "versionName": "3.0.14",
+  "tag": "v3.0.14",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-23T11:57:06Z",
+  "publishedAt": "2026-12-23T12:13:26Z",
   "changelog": [
-    "模型仓库过滤非模型文件：排除 .apk / .assets / .yuai-assets / .zip，避免把更新安装包、资产包当成模型列出并误走导入",
-    "模型文件判定抽取为纯规则类 StoreFileRules，新增 26 项 JVM 回归测试（StoreFileRulesTest）",
-    "版本升至 3.0.13（313），自动更新清单 update.json 与魔搭镜像随本次发布刷新"
+    "更新包与 Release 附件文件名改为 YUv2Hub-vX.Y.Z.apk（取消空格，避免下载地址 %20 编码问题）",
+    "更新清单缺 apk.name 时的默认文件名同步为 YUv2Hub-vX.Y.Z.apk",
+    "构建产物名称为 YUv2 Hub.apk，自动更新清单与魔搭镜像随本次发布刷新"
   ],
   "apk": {
-    "name": "YuRemote-v3.0.13.apk",
+    "name": "YUv2Hub-v3.0.14.apk",
     "size": 95722112,
-    "sha256": "52127ce13bb571103144a1e1302942591b6453bb067042b64e092f46f458b353",
+    "sha256": "ff7678cb445de17430072381fa1edca80fb9ea7a252f8a81d15b187f3840ec33",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YuRemote-v3.0.13.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.13/YuRemote-v3.0.13.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.14.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.14/YUv2Hub-v3.0.14.apk"
     ]
   }
 }

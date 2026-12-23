@@ -28,7 +28,7 @@ V_MINOR=$(echo "$VERSION_NAME" | cut -d. -f2)
 V_PATCH=$(echo "$VERSION_NAME" | cut -d. -f3)
 VERSION_CODE=$((V_MAJOR * 100 + V_MINOR * 10 + V_PATCH))
 TAG="v$VERSION_NAME"
-ASSET="YuRemote-$TAG.apk"
+ASSET="YUv2Hub-$TAG.apk"  # 取消空格：YUv2Hub-vX.Y.Z.apk（2026-12-23 起，用户要求）
 
 [ -f "$APK" ] || { echo "找不到 APK：$APK（先跑 bash scripts/build_apk.sh）"; exit 1; }
 SIZE=$(stat -c %s "$APK")

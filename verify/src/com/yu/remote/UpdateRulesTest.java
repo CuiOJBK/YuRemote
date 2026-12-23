@@ -97,7 +97,7 @@ public class UpdateRulesTest {
                 + "\"apk\":{\"size\":10,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
                 + "\"urls\":[\"https://github.com/x.apk\"]}}");
         check("缺 tag 推导 v 前缀", "v0.0.9".equals(d.tag));
-        check("缺 apk.name 推导", "YuRemote-v0.0.9.apk".equals(d.apkName));
+        check("缺 apk.name 推导（新命名 YUv2Hub-vX.Y.Z.apk）", "YUv2Hub-v0.0.9.apk".equals(d.apkName));
         check("大写 sha 归一化", UpdateRules.parse("{\"schema\":1,\"versionCode\":9,\"versionName\":\"0.0.9\","
                 + "\"apk\":{\"size\":10,\"sha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\","
                 + "\"urls\":[\"https://github.com/x.apk\"]}}").apkSha256.startsWith("aaaa"));

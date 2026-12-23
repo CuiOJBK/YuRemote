@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.13`，`versionCode = 313` |
+| 版本 | `versionName = 3.0.14`，`versionCode = 314` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -888,7 +888,15 @@ adb shell settings put global package_verifier_enable 1
 
 - 用户明确要求：以后编译完成后的 APK 文件名依旧命名为「YUv2 Hub」。
 - `scripts/build_apk.sh`：签名仍按 ASCII 中间名 `build/YuRemote.apk` 输出（避免 bat 处理空格路径），结束后重命名为 **`build/YUv2 Hub.apk`**，日志与 `DONE:` 输出同步。
-- `scripts/release.sh` 默认 APK 路径改为 `build/YUv2 Hub.apk`（仍可用参数覆盖）；GitHub Release 附件名与 `update.json` 的 `apk.name`/下载 URL 保持 `YuRemote-vX.Y.Z.apk` 不变（避免文件名中的空格影响更新清单 URL 与自动更新下载）。
+- `scripts/release.sh` 默认 APK 路径改为 `build/YUv2 Hub.apk`（仍可用参数覆盖）；GitHub Release 附件名自 v3.0.14 起改为 `YUv2Hub-vX.Y.Z.apk`（无空格，见 §19）。
 - 桌面交付副本：以后发版复制为 `YUv2 Hub.apk`（同名覆盖）。
 - README 产物路径/安装命令/二次开发章节同步。
+
+## 19. v3.0.14 / 314：发布附件名改为 `YUv2Hub-vX.Y.Z.apk`（无空格，2026-12-23）
+
+- 用户明确要求：Release 附件名取消空格，改为 `YUv2Hub-vX.Y.Z.apk`（如 `YUv2Hub-v3.0.14.apk`），避免 URL 中 `%20` 编码问题。
+- `scripts/release.sh`：`ASSET="YUv2Hub-$TAG.apk"`；`update.json` 的 `apk.name`、`apk.urls`（魔搭 `apk/YUv2Hub-vX.Y.Z.apk`、GitHub `releases/download/vX.Y.Z/YUv2Hub-vX.Y.Z.apk`）与魔搭镜像路径自动跟随。
+- `UpdateRules.java`：清单缺 `apk.name` 时的默认回退名改为 `YUv2Hub-vX.Y.Z.apk`；`UpdateRulesTest` 对应断言更新。
+- 旧 Release（≤v3.0.13）附件名仍为 `YuRemote-vX.Y.Z.apk`（immutable 不可改）；魔搭镜像里旧 `apk/YuRemote-v3.0.13.apk` 保留，新包为 `apk/YUv2Hub-v3.0.14.apk`。
+- 版本：`app/build.gradle` 3.0.14 / 314，`strings_text.xml` `app_version = v3.0.14`；`update.json` 由 `release.sh --write-update` 重新生成后随 commit 推送再发布。
 

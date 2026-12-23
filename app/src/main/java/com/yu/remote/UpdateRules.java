@@ -152,7 +152,7 @@ final class UpdateRules {
         }
         m.apkName = apk.optString("name", "").trim();
         if (m.apkName.isEmpty()) {
-            m.apkName = "YuRemote-v" + m.versionName + ".apk";
+            m.apkName = "YUv2Hub-v" + m.versionName + ".apk";
         }
         m.apkSize = apk.optLong("size", 0L);
         if (m.apkSize <= 0) {
