@@ -15,6 +15,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * 资产包上传配置（方案 A，M1）：仓库 ID / 访问令牌 / 记住开关。
@@ -22,6 +26,14 @@ import java.io.OutputStream;
  * 存储位置：导出资产包文件夹 {@code Download/YUv2资产包/} 下的 {@value #FILE_NAME}（明文、不加密，Q2）；
  * 「记住」关闭时令牌不落盘，仅在本次 APP 进程内保留（B7 默认）。
  * 只服务本模块，不写 cacheDir/store，不被模型仓库逻辑读取。
+ *
+ * Android 10+ 存储修复（3.0.15）：
+ * 配置文件走 MediaStore Downloads。若目录里已存在非本应用创建的「yu_asset_upload_config.json」
+ * （例如用户/电脑拷入、旧安装残留），MediaProvider 会把本应用新建的条目自动改名为
+ * 「yu_asset_upload_config (1).json」「(2)…」。旧实现只按「DISPLAY_NAME = 固定名」精确查询，
+ * 改名后再也查不到 → 每次保存都新建一个 (n) 副本、读取永远拿不到刚保存的配置（表现为“保存不了、
+ * 再进仍要求重新输入”）。现在按「固定名前缀（含 (n) 后缀）」列出全部候选，按修改时间倒序取最新一条
+ * 读写，保存成功后顺手清理其余旧副本；读取时跳过不可读/空条目。
  */
 final class BundleUploadConfig {
 
@@ -35,6 +47,19 @@ final class BundleUploadConfig {
         String repoId = "";
         String token = "";
         boolean remember = true;
+    }
+
+    /** MediaStore 中的一条配置候选（id / 展示名 / 修改时间秒）。 */
+    private static final class Row {
+        final long id;
+        final String name;
+        final long modified;
+
+        Row(long id, String name, long modified) {
+            this.id = id;
+            this.name = name;
+            this.modified = modified;
+        }
     }
 
     private BundleUploadConfig() {
@@ -63,7 +88,7 @@ final class BundleUploadConfig {
         writeText(context, text);
     }
 
-    /** 清除已保存配置（含会话内存中的令牌）。 */
+    /** 清除已保存配置（含会话内存中的令牌与全部同名副本）。 */
     static void clear(Context context) {
         sessionToken = "";
         deleteFile(context);
@@ -75,17 +100,56 @@ final class BundleUploadConfig {
         return Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER + "/";
     }
 
+    /** 列出目录内全部配置候选（固定名或其 (n) 副本），修改时间倒序、相同时 id 大者优先。 */
+    private static List<Row> findConfigRows(Context app) {
+        List<Row> rows = new ArrayList<Row>();
+        String[] projection = new String[]{MediaStore.Downloads._ID,
+                MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.DATE_MODIFIED};
+        String selection = MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND "
+                + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+        String[] args = new String[]{relativePath() + "%", "yu_asset_upload_config%.json"};
+        try (Cursor cursor = app.getContentResolver().query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
+            while (cursor != null && cursor.moveToNext()) {
+                String name = cursor.getString(1);
+                if (!BundleUploadRules.isConfigFileName(name)) {
+                    continue; // 只认固定名 / (n) 副本，其它前缀相似文件忽略
+                }
+                rows.add(new Row(cursor.getLong(0), name, cursor.getLong(2)));
+            }
+        } catch (RuntimeException ignored) {
+            // 某些 ROM 的 MediaStore 查询异常按未找到处理
+        }
+        Collections.sort(rows, new Comparator<Row>() {
+            @Override
+            public int compare(Row a, Row b) {
+                int byTime = Long.compare(b.modified, a.modified);
+                return byTime != 0 ? byTime : Long.compare(b.id, a.id);
+            }
+        });
+        return rows;
+    }
+
+    private static Uri uriOf(long id) {
+        return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+    }
+
     private static String readText(Context context) {
         Context app = context.getApplicationContext();
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Uri uri = findConfigUri(app);
-                if (uri == null) {
-                    return null;
+                // 按“最新优先”逐个尝试读取，跳过不可读或内容为空的候选
+                for (Row row : findConfigRows(app)) {
+                    try (InputStream in = app.getContentResolver().openInputStream(uriOf(row.id))) {
+                        String text = readAll(in);
+                        if (text != null && !text.trim().isEmpty()) {
+                            return text;
+                        }
+                    } catch (Exception ignored) {
+                        // 该条目不可读（例如非本应用创建的残留）：试下一个
+                    }
                 }
-                try (InputStream in = app.getContentResolver().openInputStream(uri)) {
-                    return readAll(in);
-                }
+                return null;
             }
             File f = legacyFile();
             if (f == null || !f.isFile()) {
@@ -103,37 +167,35 @@ final class BundleUploadConfig {
         Context app = context.getApplicationContext();
         byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            Uri existing = findConfigUri(app);
-            if (existing != null) {
-                try (OutputStream out = app.getContentResolver().openOutputStream(existing, "wt")) {
+            List<Row> rows = findConfigRows(app);
+            Row used = null;
+            for (Row row : rows) {
+                try (OutputStream out = app.getContentResolver().openOutputStream(uriOf(row.id), "wt")) {
                     if (out == null) {
-                        throw new IOException("无法写入上传配置");
+                        continue;
                     }
                     out.write(bytes);
                     out.flush();
+                    used = row;
+                    break;
+                } catch (Exception ignored) {
+                    // 该条目不可写：尝试下一个候选
                 }
+            }
+            if (used == null) {
+                insertNew(app, bytes);
                 return;
             }
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Downloads.DISPLAY_NAME, FILE_NAME);
-            values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-            values.put(MediaStore.Downloads.RELATIVE_PATH, relativePath());
-            values.put(MediaStore.Downloads.IS_PENDING, 1);
-            Uri created = app.getContentResolver()
-                    .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (created == null) {
-                throw new IOException("无法在 Download/" + FOLDER + " 创建上传配置文件");
-            }
-            try (OutputStream out = app.getContentResolver().openOutputStream(created)) {
-                if (out == null) {
-                    throw new IOException("无法写入上传配置");
+            // 保存成功：清理其余历史副本（只删本应用可删的条目，非本应用的残留忽略失败）
+            for (Row row : rows) {
+                if (row.id == used.id) {
+                    continue;
                 }
-                out.write(bytes);
-                out.flush();
+                try {
+                    app.getContentResolver().delete(uriOf(row.id), null, null);
+                } catch (Exception ignored) {
+                }
             }
-            ContentValues done = new ContentValues();
-            done.put(MediaStore.Downloads.IS_PENDING, 0);
-            app.getContentResolver().update(created, done, null, null);
             return;
         }
         File f = legacyFile();
@@ -146,13 +208,39 @@ final class BundleUploadConfig {
         }
     }
 
+    /** 新建一条配置（MediaProvider 遇同名冲突时会自动改名加 (n) 后缀，后续按前缀匹配仍能找到）。 */
+    private static void insertNew(Context app, byte[] bytes) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, FILE_NAME);
+        values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+        values.put(MediaStore.Downloads.RELATIVE_PATH, relativePath());
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri created = app.getContentResolver()
+                .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (created == null) {
+            throw new IOException("无法在 Download/" + FOLDER + " 创建上传配置文件");
+        }
+        try (OutputStream out = app.getContentResolver().openOutputStream(created)) {
+            if (out == null) {
+                throw new IOException("无法写入上传配置");
+            }
+            out.write(bytes);
+            out.flush();
+        }
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.Downloads.IS_PENDING, 0);
+        app.getContentResolver().update(created, done, null, null);
+    }
+
     private static void deleteFile(Context context) {
         Context app = context.getApplicationContext();
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Uri uri = findConfigUri(app);
-                if (uri != null) {
-                    app.getContentResolver().delete(uri, null, null);
+                for (Row row : findConfigRows(app)) {
+                    try {
+                        app.getContentResolver().delete(uriOf(row.id), null, null);
+                    } catch (Exception ignored) {
+                    }
                 }
             } else {
                 File f = legacyFile();
@@ -164,23 +252,6 @@ final class BundleUploadConfig {
         } catch (Exception ignored) {
             // 清理失败不影响主流程
         }
-    }
-
-    private static Uri findConfigUri(Context app) {
-        String[] projection = new String[]{MediaStore.Downloads._ID};
-        String selection = MediaStore.Downloads.DISPLAY_NAME + "=? AND "
-                + MediaStore.Downloads.RELATIVE_PATH + " LIKE ?";
-        String[] args = new String[]{FILE_NAME, relativePath() + "%"};
-        try (Cursor cursor = app.getContentResolver().query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                long id = cursor.getLong(0);
-                return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
-            }
-        } catch (RuntimeException ignored) {
-            // 某些 ROM 的 MediaStore 查询异常按未找到处理
-        }
-        return null;
     }
 
     private static File legacyFile() {

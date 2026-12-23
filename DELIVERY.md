@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.14`，`versionCode = 314` |
+| 版本 | `versionName = 3.0.15`，`versionCode = 315` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -899,4 +899,24 @@ adb shell settings put global package_verifier_enable 1
 - `UpdateRules.java`：清单缺 `apk.name` 时的默认回退名改为 `YUv2Hub-vX.Y.Z.apk`；`UpdateRulesTest` 对应断言更新。
 - 旧 Release（≤v3.0.13）附件名仍为 `YuRemote-vX.Y.Z.apk`（immutable 不可改）；魔搭镜像里旧 `apk/YuRemote-v3.0.13.apk` 保留，新包为 `apk/YUv2Hub-v3.0.14.apk`。
 - 版本：`app/build.gradle` 3.0.14 / 314，`strings_text.xml` `app_version = v3.0.14`；`update.json` 由 `release.sh --write-update` 重新生成后随 commit 推送再发布。
+
+## 20. v3.0.15 / 315：修复魔搭上传配置保存后读不回来（2026-12-23）
+
+- 现象：在「魔搭上传设置」填好仓库 ID 与访问令牌点保存，退出再进入仍为空、要求重新输入。
+- 根因（真机取证）：`Download/YUv2资产包/` 里已存在**非本应用创建的** `yu_asset_upload_config.json`（owner=NULL，来自早先 adb 推送的旧配置）。Android 10+ 分应用存储下，MediaProvider 会在本应用新建同名条目时**自动改名**为 `yu_asset_upload_config (1).json`「(2)…（4）」；而旧 `BundleUploadConfig.findConfigUri()` 只按 `DISPLAY_NAME = 'yu_asset_upload_config.json'` 精确查询，应用既看不到也写不了非本应用的文件 → 查询永远为 null → 每次保存都 `insert` 出新的 `(n)` 副本（设备上已累积 (1)~(4)），读取也永远查不到刚保存的那条 → 表现为“保存不了、再进仍要求重新输入”。
+- 修复（`BundleUploadConfig.java` + `BundleUploadRules.isConfigFileName()`）：
+  1. 候选查询改为 `RELATIVE_PATH LIKE ? AND DISPLAY_NAME LIKE 'yu_asset_upload_config%.json'`，再用纯规则 `isConfigFileName()` 严格校验（固定名或 ` (数字).json` 副本），按 `DATE_MODIFIED` 倒序（同时间按 id 倒序）取最新一条；
+  2. 读取：按“最新优先”逐个尝试 `openInputStream`，跳过不可读/空条目；
+  3. 保存：优先写入最新可写的已有条目（`openOutputStream(uri,"wt")`），成功后删除其余旧副本（只删得动的本应用条目）；全部不可写才新建（新建若被改名也能被前缀匹配找到）；
+  4. 清除配置：删除全部匹配候选 + 兼容旧系统公共目录文件。
+- 测试：`BundleUploadRulesTest` 新增 8 项 `isConfigFileName` 断言，共 49 项全 PASS；`build_apk.sh` 产出 `build/YUv2 Hub.apk`。
+- 真机验证（NX629J / Android 11 / 3.0.15-315，平板已连接 adb）：
+  - 升级覆盖安装后打开「魔搭上传设置」：仓库 ID 回填 `C995411602/yu_asset_bundles`、令牌回填（密码框 39 位）、状态「当前配置：C995411602/yu_asset_bundles」（修复前此处为空）；
+  - 保存 → MediaStore 中 `(1)~(3)` 旧副本被自动清理，仅剩 1 条本应用配置条目；状态正常；
+  - 返回设备管理页再进入：无需重填（仍显示仓库 ID 与 39 位令牌）；
+  - `am force-stop` 强杀进程重启 APP 再进入：仍无需重填；
+  - 把仓库 ID 改成 `C995411602/persist_check_repo` 保存 → 重进读到的是新值；再改回 `C995411602/yu_asset_bundles` 原值保存 → 重进读到原值（保存/读取往返成立）；
+  - 顺手清理了早先残留的非本应用同名文件（owner=NULL），应用配置条目改回干净文件名 `yu_asset_upload_config.json`（owner=com.yu.remote），再走一遍 进入→保存→重进 通过；logcat 无 FATAL。
+- 版本：`app/build.gradle` 3.0.15 / 315、`strings_text.xml` `app_version = v3.0.15`、README/DELIVERY 同步；`update.json` 与魔搭镜像随发布刷新。
+
 

@@ -95,6 +95,36 @@ final class BundleUploadRules {
     }
 
     /**
+     * 上传配置文件名判定：固定名 yu_asset_upload_config.json，或 MediaProvider 因同名冲突自动改名产生的
+     * 「yu_asset_upload_config (n).json」副本（n 为正整数）。其它相似前缀文件不算。
+     */
+    static boolean isConfigFileName(String displayName) {
+        if (displayName == null) {
+            return false;
+        }
+        String exact = "yu_asset_upload_config.json";
+        if (exact.equals(displayName)) {
+            return true;
+        }
+        String prefix = "yu_asset_upload_config (";
+        String suffix = ").json";
+        if (!displayName.startsWith(prefix) || !displayName.endsWith(suffix)) {
+            return false;
+        }
+        String mid = displayName.substring(prefix.length(), displayName.length() - suffix.length());
+        if (mid.isEmpty() || mid.length() > 6) {
+            return false;
+        }
+        for (int i = 0; i < mid.length(); i++) {
+            char c = mid.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * 设备是否正在运行（上传前必须停止，文档 8.4）：
      * 沿用 AssetBackup.ensureStopped 的 core.status 判断，同时兼容 state.running / state.status。
      */

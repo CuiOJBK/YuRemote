@@ -79,6 +79,15 @@ public class BundleUploadRulesTest {
         check("重命名含 .. 拒绝", BundleUploadRules.validateTargetFileName("../a.assets") != null);
         check("重命名空拒绝", BundleUploadRules.validateTargetFileName("  ") != null);
 
+        // ---- 上传配置文件名判定（固定名 / MediaStore 自动改名副本）
+        check("配置固定名识别", BundleUploadRules.isConfigFileName("yu_asset_upload_config.json"));
+        check("配置 (1) 副本识别", BundleUploadRules.isConfigFileName("yu_asset_upload_config (1).json"));
+        check("配置 (12) 副本识别", BundleUploadRules.isConfigFileName("yu_asset_upload_config (12).json"));
+        check("其它文件不识别", !BundleUploadRules.isConfigFileName("资产包-20261223-033000.assets"));
+        check("同前缀非编号不识别", !BundleUploadRules.isConfigFileName("yu_asset_upload_config (a).json"));
+        check("无括号后缀不识别", !BundleUploadRules.isConfigFileName("yu_asset_upload_config-1.json"));
+        check("非 json 后缀不识别", !BundleUploadRules.isConfigFileName("yu_asset_upload_config (1).txt"));
+        check("空 / null 不识别", !BundleUploadRules.isConfigFileName(null) && !BundleUploadRules.isConfigFileName(""));
         // ---- 配置编解码（Q2：remember=false 时 token 不落盘）
         String enc = BundleUploadRules.encodeConfig("owner/repo", "ms-secret-xyz", true);
         BundleUploadRules.ConfigData d = BundleUploadRules.parseConfig(enc);
