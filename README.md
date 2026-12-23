@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `3.0.6`（versionCode 306） |
+| 当前版本 | `3.0.7`（versionCode 307） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YuRemote-最终版.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a）；成品 APK 随版本发布在 GitHub Releases（附件） |
@@ -81,7 +81,7 @@ bash scripts/build_apk.sh
 adb install -r build/YuRemote.apk
 ```
 
-- 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.6：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.6/YuRemote-v3.0.6.apk`）
+- 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.7：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.7/YuRemote-v3.0.7.apk`；仓库已开启 immutable releases，tag 与附件发布后不可改）
 - 需要不含 GeckoView 的瘦包时：`NO_GECKO=1 bash scripts/build_apk.sh`
 - 使用仓库外已签名成品时，把上面路径换成对应 APK 即可（如交付包里的 `YuRemote-v1-最终版.apk`）
 
