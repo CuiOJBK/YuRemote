@@ -15,6 +15,7 @@ MODE="publish"
 if [ "${1:-}" = "--write-update" ]; then MODE="update-only"; shift; fi
 APK="${1:-$ROOT/build/YuRemote-最终版.apk}"
 API="https://api.github.com"
+TMP="$ROOT/build/release-tmp"; mkdir -p "$TMP"
 UPLOAD="https://uploads.github.com"
 CERT_SHA256="ceb2bd34fdff5812b03778b4cfa3e6b07d6f221fc1232e6954c085b767255745"
 
@@ -117,9 +118,9 @@ print(json.dumps({
 }, ensure_ascii=False))
 PY
 )
-echo "$BODY" | api -X POST "$API/repos/$REPO/releases" -d @- > /tmp/yr_release_created.json
-ID=$(python -c "import json;print(json.load(open('/tmp/yr_release_created.json',encoding='utf-8')).get('id',''))")
-if [ -z "$ID" ]; then echo "创建 draft 失败："; head -c 600 /tmp/yr_release_created.json; echo; exit 1; fi
+echo "$BODY" | api -X POST "$API/repos/$REPO/releases" -d @- > "$TMP/created.json"
+ID=$(python -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8')).get('id',''))" "$TMP/created.json")
+if [ -z "$ID" ]; then echo "创建 draft 失败："; head -c 600 "$TMP/created.json"; echo; exit 1; fi
 echo "draft release 已创建: id=$ID"
 
 cleanup_draft() {
@@ -143,11 +144,11 @@ case "$UP_STATE" in
 esac
 
 # ---- 5. publish ----
-api -X PATCH "$API/repos/$REPO/releases/$ID" -d '{"draft":false}' > /tmp/yr_release_pub.json
+api -X PATCH "$API/repos/$REPO/releases/$ID" -d '{"draft":false}' > "$TMP/pub.json"
 PUBLISHED=1
-python - <<'PY'
+python - "$TMP/pub.json" <<'PY'
 import json, sys
-d = json.load(open('/tmp/yr_release_pub.json', encoding='utf-8'))
+d = json.load(open(sys.argv[1], encoding='utf-8'))
 if d.get('draft') is not False:
     print('publish 失败:', d); sys.exit(1)
 print('已发布: tag=%s immutable=%s' % (d.get('tag_name'), d.get('immutable')))
@@ -155,10 +156,10 @@ PY
 
 # ---- 6. 回读校验 ----
 sleep 2
-api "$API/repos/$REPO/releases/tags/$TAG" > /tmp/yr_release_get.json
-python - <<'PY'
+api "$API/repos/$REPO/releases/tags/$TAG" > "$TMP/get.json"
+python - "$TMP/get.json" <<'PY'
 import json, os, sys
-d = json.load(open('/tmp/yr_release_get.json', encoding='utf-8'))
+d = json.load(open(sys.argv[1], encoding='utf-8'))
 sha, size, asset = os.environ['YR_SHA'], int(os.environ['YR_SIZE']), os.environ['YR_ASSET']
 ok = True
 def check(name, cond, detail=''):

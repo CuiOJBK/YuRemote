@@ -780,3 +780,17 @@ adb shell settings put global package_verifier_enable 1
 - **升级影响**：3.0.6 及之前的包由公开的 debug 密钥签名，Android 不允许换签名覆盖安装 → 存量用户升级到新证书版本必须先卸载重装一次。
 - **务必离线备份 `../keys/yuremote-release.p12` 与 `.properties`**：密钥丢失后所有已安装用户都无法原地升级。
 - 验证（2026-12-23）：`bash scripts/build_apk.sh` 全流程通过，`apksigner verify --print-certs` 输出 `Signer #1 certificate DN: CN=YuRemote, OU=Release, O=YuRemote, L=Local, C=CN`；缺配置负例 `exit 1`。
+
+
+---
+
+## 12. v3.0.7 / 307：不可变发布（immutable releases）与版本清单
+
+- 仓库已开启 **immutable releases**（`GET /repos/CuiOJBK/YuRemote/immutable-releases` → `enabled: true`）。开启后发布的 release 永久锁定：tag 不可移动/删除、附件不可改删、`immutable=true`、标签名永久占用。v3.0.6 及更早是在开启前发布的，仍是可变旧发布。
+- 发布流程改为 **draft → 上传 APK → 校验资产 digest → publish**，脚本 `scripts/release.sh`：
+  - `bash scripts/release.sh --write-update`：只按 `app/build.gradle` 版本与构建产物重算 `update.json`；
+  - `bash scripts/release.sh`：生成 `update.json` → 建 draft（`target_commitish: main`）→ 上传 `YuRemote-vX.Y.Z.apk` → 校验返回的 `state=uploaded / size / digest=sha256:…` 与本地一致 → `PATCH draft:false` 发布 → 回读 `immutable==true`、资产 digest/size/URL → 直链 Range 探测；同名 tag/release 已存在时拒绝覆盖；发布前任何一步失败自动删除 draft。
+- `update.json`（仓库根）：`schema=1`、`versionCode`、`versionName`、`tag`、`minSupportedVersionCode`、`mandatory`、`publishedAt`、`changelog[]`、`apk{name,size,sha256,urls[]}`。内容随依赖版本/产物不变时不重写（保留 `publishedAt`）。
+- 本次发布（2026-12-23）：tag `v3.0.7` → commit `11ca1ad`；APK 95,705,645 B；sha256 `f51981ce6cf07cfaacd1d225037c1e1f22984bad3d75188cd216a9af2fd00a13`（GitHub 资产 digest 一致）；直链 `https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.7/YuRemote-v3.0.7.apk`（Range 探测 HTTP 206）。
+- 该包为首次正式证书（`CN=YuRemote`）签名；3.0.6 及之前旧证书签名包无法覆盖安装，需先卸载。
+- 踩坑记录：Git Bash 下 `/tmp` 路径传给 Windows 原生 python 不可见，脚本临时 JSON 统一放 `build/release-tmp/`；上传中脚本失败会在 GitHub 留下 draft（不带资产），重跑前需 `DELETE /repos/{repo}/releases/{id}` 清掉。

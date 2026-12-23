@@ -82,6 +82,7 @@ adb install -r build/YuRemote.apk
 ```
 
 - 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.7：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.7/YuRemote-v3.0.7.apk`；仓库已开启 immutable releases，tag 与附件发布后不可改）
+- 发布：`bash scripts/release.sh --write-update` 生成 `update.json` → 提交推送 → `bash scripts/release.sh`（draft → 上传 → 校验 digest → publish，仓库已开启 immutable releases）
 - 需要不含 GeckoView 的瘦包时：`NO_GECKO=1 bash scripts/build_apk.sh`
 - 使用仓库外已签名成品时，把上面路径换成对应 APK 即可（如交付包里的 `YuRemote-v1-最终版.apk`）
 
