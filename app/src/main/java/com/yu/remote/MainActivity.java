@@ -2493,10 +2493,20 @@ public class MainActivity extends Activity {
     private void syncUpdateUi() {
         if (UpdateManager.isInProgress()) {
             int s = UpdateManager.getState();
-            showUpdateProgressDialog();
-            updateProgressUi(s, UpdateManager.getProgress(), UpdateManager.getDetail());
-            if (s == UpdateManager.STATE_NEED_PERMISSION && !updatePermissionRequested) {
-                handleUpdateState(s, UpdateManager.getProgress(), UpdateManager.getDetail());
+            if (s == UpdateManager.STATE_NEED_PERMISSION && UpdateInstaller.canInstall(this)) {
+                // 兜底：从设置页返回但没拿到 onActivityResult（或权限已生效）时，回前台发现已授权则继续安装
+                updatePermissionRequested = false;
+                UpdateManager.resumeAfterPermission(this);
+                s = UpdateManager.getState();
+            }
+            if (UpdateManager.isInProgress()) {
+                showUpdateProgressDialog();
+                updateProgressUi(s, UpdateManager.getProgress(), UpdateManager.getDetail());
+                if (s == UpdateManager.STATE_NEED_PERMISSION && !updatePermissionRequested) {
+                    handleUpdateState(s, UpdateManager.getProgress(), UpdateManager.getDetail());
+                }
+            } else {
+                dismissUpdateProgressDialog();
             }
         } else {
             dismissUpdateProgressDialog();

@@ -44,16 +44,18 @@ final class UpdateInstaller {
         }
     }
 
-    /** 跳转「安装未知应用」系统设置页的 Intent；低版本返回 null（无需授权）。 */
+    /**
+     * 跳转「安装未知应用」系统设置页的 Intent；低版本返回 null（无需授权）。
+     * 注意：不要加 FLAG_ACTIVITY_NEW_TASK——带 NEW_TASK 用 startActivityForResult 拉起时，
+     * 系统会立刻以 RESULT_CANCELED 回调，导致返回后误判"未授权"（真机 Android 11 实测踩坑）。
+     */
     static Intent installPermissionIntent(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) {
             return null;
         }
         try {
-            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            return new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + ctx.getPackageName()));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            return i;
         } catch (Throwable t) {
             return null;
         }
