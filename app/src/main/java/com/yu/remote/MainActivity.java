@@ -291,6 +291,18 @@ public class MainActivity extends Activity {
                 confirmPowerAction(false);
             }
         });
+        // 顶栏版本号：显示当前安装版本，点按拉取 update.json 版本清单并对比
+        final TextView appVersionText = (TextView) findViewById(R.id.appVersionText);
+        String installedVersion = UpdateChecker.currentVersionName(this);
+        if (installedVersion != null && !installedVersion.isEmpty()) {
+            appVersionText.setText("v" + installedVersion + " · 点按检查更新");
+        }
+        appVersionText.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkForUpdates();
+            }
+        });
         deviceEntryButton = findViewById(R.id.deviceEntryButton);
         deviceEntryButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -2197,6 +2209,95 @@ public class MainActivity extends Activity {
             return false;
         }
         return true;
+    }
+
+    /** 正在拉取版本清单，防止连点重复请求。 */
+    private boolean updateChecking;
+
+    /** 点按版本号：拉取 update.json，比较 versionCode 后弹窗展示结果（本步只到"拉清单"，不下载安装）。 */
+    private void checkForUpdates() {
+        if (updateChecking) {
+            return;
+        }
+        updateChecking = true;
+        Toast.makeText(this, "正在检查更新…", Toast.LENGTH_SHORT).show();
+        UpdateChecker.fetch(this, new UpdateChecker.Callback() {
+            @Override
+            public void onResult(UpdateRules.Manifest manifest, String sourceUrl) {
+                updateChecking = false;
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                showUpdateResult(manifest);
+            }
+
+            @Override
+            public void onError(String message) {
+                updateChecking = false;
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("检查更新失败")
+                        .setMessage("无法获取版本清单：\n" + message)
+                        .setPositiveButton("确定", null)
+                        .show();
+            }
+        });
+    }
+
+    private void showUpdateResult(UpdateRules.Manifest m) {
+        int curCode = UpdateChecker.currentVersionCode(this);
+        String curName = UpdateChecker.currentVersionName(this);
+        if (curName == null || curName.isEmpty()) {
+            curName = "?";
+        }
+        StringBuilder sb = new StringBuilder();
+        String title;
+        if (UpdateRules.isUpdateAvailable(m, curCode)) {
+            title = "发现新版本 v" + m.versionName;
+            sb.append("当前版本：v").append(curName).append("（").append(curCode).append("）\n");
+            sb.append("最新版本：v").append(m.versionName).append("（").append(m.versionCode).append("）\n");
+            if (UpdateRules.isBelowMinSupported(m, curCode)) {
+                sb.append("该版本为必需更新（最低支持 versionCode ")
+                        .append(m.minSupportedVersionCode).append("）\n");
+            } else if (m.mandatory) {
+                sb.append("发布者标记为重要更新\n");
+            }
+            if (!m.changelog.isEmpty()) {
+                sb.append("\n更新内容：\n");
+                for (int i = 0; i < m.changelog.size(); i++) {
+                    sb.append("· ").append(m.changelog.get(i)).append("\n");
+                }
+            }
+            sb.append("\n安装包：").append(m.apkName)
+                    .append("（").append(UpdateRules.formatSize(m.apkSize)).append("）\n");
+            if (!m.publishedAt.isEmpty()) {
+                sb.append("发布时间：").append(m.publishedAt).append("\n");
+            }
+            if (!m.sourceHost.isEmpty()) {
+                sb.append("数据源：").append(m.sourceHost).append("\n");
+            }
+            sb.append("\n下载与安装功能将在后续版本接入。");
+        } else {
+            title = "已是最新版本";
+            sb.append("当前版本：v").append(curName).append("（").append(curCode).append("）\n");
+            sb.append("清单版本：v").append(m.versionName).append("（").append(m.versionCode).append("）\n");
+            if (m.versionCode < curCode) {
+                sb.append("（清单版本低于当前安装版本）\n");
+            }
+            if (!m.publishedAt.isEmpty()) {
+                sb.append("发布时间：").append(m.publishedAt).append("\n");
+            }
+            if (!m.sourceHost.isEmpty()) {
+                sb.append("数据源：").append(m.sourceHost);
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(sb.toString().trim())
+                .setPositiveButton("确定", null)
+                .show();
     }
 
     private void askMobilePreviewConsent() {

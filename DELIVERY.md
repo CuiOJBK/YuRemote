@@ -794,3 +794,15 @@ adb shell settings put global package_verifier_enable 1
 - 本次发布（2026-12-23）：tag `v3.0.7` → commit `11ca1ad`；APK 95,705,645 B；sha256 `f51981ce6cf07cfaacd1d225037c1e1f22984bad3d75188cd216a9af2fd00a13`（GitHub 资产 digest 一致）；直链 `https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.7/YuRemote-v3.0.7.apk`（Range 探测 HTTP 206）。
 - 该包为首次正式证书（`CN=YuRemote`）签名；3.0.6 及之前旧证书签名包无法覆盖安装，需先卸载。
 - 踩坑记录：Git Bash 下 `/tmp` 路径传给 Windows 原生 python 不可见，脚本临时 JSON 统一放 `build/release-tmp/`；上传中脚本失败会在 GitHub 留下 draft（不带资产），重跑前需 `DELETE /repos/{repo}/releases/{id}` 清掉。
+
+
+---
+
+## 13. APP 端接入 update.json（第一步：拉清单，2026-12-23）
+
+- 新增 `UpdateRules.java`（纯规则，无 Android 依赖）：清单地址 `manifestUrls(ts)` = `https://raw.githubusercontent.com/CuiOJBK/YuRemote/main/update.json?ts=<ms>` 主源 → `https://cdn.jsdelivr.net/gh/CuiOJBK/YuRemote@main/update.json` 镜像；主机白名单仅 `raw.githubusercontent.com` / `cdn.jsdelivr.net`（只认 HTTPS）；`parse()` 校验 schema=1、versionCode>0、versionName 非空、apk.size>0、apk.sha256 为 64 位小写 hex、urls 非空且为 HTTPS + APK 主机白名单（github.com / objects.githubusercontent.com / release-assets.githubusercontent.com / jsDelivr / modelscope.cn / cdn-lfs-cn-1.modelscope.cn）；`isUpdateAvailable` 只比整数 versionCode（不回退），`isBelowMinSupported` 判强制更新，`formatSize`/`hostOf` 供界面文案。
+- 新增 `UpdateChecker.java`：`fetch()` 后台线程（"yu-update-check"）依次试各源，连接 6s / 读 12s 超时，`Cache-Control: no-cache`，响应上限 256 KiB，非 200 或字段非法换下一源，全部失败把所有源错误原因拼给界面；成功回调 post 主线程；`currentVersionCode/currentVersionName` 走 PackageManager（API 28+ 用 longVersionCode）。
+- 入口 `MainActivity`：顶栏 `appVersionText` 改为按安装版本动态显示「v3.0.7 · 点按检查更新」，点按 `checkForUpdates()`（防连点）→ 弹窗展示：有新版本时显示 当前/最新 versionCode、更新内容列表、安装包名与大小、发布时间、数据源，并注明「下载与安装功能将在后续版本接入」；否则显示「已是最新版本」；失败弹「检查更新失败」+ 各源原因。
+- 文案：`strings_text.xml` `app_version` 由 v3.0.6 更新为 v3.0.7。
+- 回归测试：`verify/src/com/yu/remote/UpdateRulesTest.java`，56 项断言全 PASS（地址/白名单/合法与 14 种非法清单/版本比较/强制更新/格式化/主机提取），含一次真实联网回读（raw 源带 ts，解析出版本 307 / sha256 / 下载地址通过白名单）。
+- 构建验证：`scripts/build_apk.sh` 全流程通过，产物仍是 3.0.7（307），正式证书签名；dex 中存在「点按检查更新」「发现新版本 v」「update.json」等字符串，R8 未裁掉更新代码。发布新版本前需先把 build.gradle 升到 3.0.8（308）再走 `scripts/release.sh`。

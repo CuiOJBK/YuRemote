@@ -1,0 +1,219 @@
+package com.yu.remote;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * APP 自动更新：update.json 版本清单的纯规则（不依赖 Android，便于 JVM 回归测试）：
+ * 清单地址构造与主机白名单、清单解析与校验、版本比较、最低支持版本判断、大小格式化。
+ *
+ * 清单由 scripts/release.sh 生成并随 Release 提交到仓库根 update.json（schema=1）。
+ */
+final class UpdateRules {
+
+    static final int SCHEMA = 1;
+    static final String REPO = "CuiOJBK/YuRemote";
+    static final String BRANCH = "main";
+
+    /** 主源：raw.githubusercontent（带时间戳绕过 CDN 缓存）。 */
+    static final String RAW_PRIMARY = "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + "/update.json";
+    /** 镜像：jsDelivr 加速仓库文件。 */
+    static final String JSDELIVR_MIRROR = "https://cdn.jsdelivr.net/gh/" + REPO + "@" + BRANCH + "/update.json";
+
+    /** 允许拉取清单的主机（只认 HTTPS + 白名单，拒绝任意源）。 */
+    static final Set<String> MANIFEST_HOSTS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+            "raw.githubusercontent.com", "cdn.jsdelivr.net")));
+
+    /** 允许出现在清单里的 APK 下载主机（当前 GitHub，预留 jsDelivr / 魔搭镜像）。 */
+    static final Set<String> APK_HOSTS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+            "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+            "cdn.jsdelivr.net", "modelscope.cn", "www.modelscope.cn", "cdn-lfs-cn-1.modelscope.cn")));
+
+    private UpdateRules() {
+    }
+
+    /** 解析后的 update.json（字段含义与 scripts/release.sh 生成的一致）。 */
+    static final class Manifest {
+        int versionCode;
+        String versionName;
+        String tag;
+        int minSupportedVersionCode;
+        boolean mandatory;
+        String publishedAt;
+        List<String> changelog = new ArrayList<String>();
+        String apkName;
+        long apkSize;
+        String apkSha256;
+        List<String> apkUrls = new ArrayList<String>();
+        String sourceHost = "";
+    }
+
+    /** 按优先级排列的清单地址：主源（带 cacheBuster）→ jsDelivr 镜像。 */
+    static List<String> manifestUrls(long cacheBuster) {
+        List<String> urls = new ArrayList<String>(2);
+        urls.add(RAW_PRIMARY + "?ts=" + cacheBuster);
+        urls.add(JSDELIVR_MIRROR);
+        return urls;
+    }
+
+    static boolean isAllowedManifestUrl(String url) {
+        return isAllowedHttpsUrl(url, MANIFEST_HOSTS);
+    }
+
+    static boolean isAllowedApkUrl(String url) {
+        return isAllowedHttpsUrl(url, APK_HOSTS);
+    }
+
+    private static boolean isAllowedHttpsUrl(String url, Set<String> hosts) {
+        if (url == null) {
+            return false;
+        }
+        String u = url.trim();
+        if (u.isEmpty()) {
+            return false;
+        }
+        try {
+            URI uri = new URI(u);
+            if (!"https".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            }
+            String host = uri.getHost();
+            return host != null && hosts.contains(host.toLowerCase(Locale.US));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 清单 JSON → Manifest；任何字段不合法都抛 IllegalArgumentException（文案可直接展示给用户）。 */
+    static Manifest parse(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            throw new IllegalArgumentException("清单内容为空");
+        }
+        JSONObject root;
+        try {
+            root = new JSONObject(json);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException("清单不是合法 JSON");
+        }
+        Manifest m = new Manifest();
+        int schema = root.optInt("schema", -1);
+        if (schema != SCHEMA) {
+            throw new IllegalArgumentException("清单 schema 不支持：" + schema);
+        }
+        m.versionCode = root.optInt("versionCode", 0);
+        if (m.versionCode <= 0) {
+            throw new IllegalArgumentException("清单缺少有效 versionCode");
+        }
+        m.versionName = root.optString("versionName", "").trim();
+        if (m.versionName.isEmpty()) {
+            throw new IllegalArgumentException("清单缺少 versionName");
+        }
+        m.tag = root.optString("tag", "v" + m.versionName).trim();
+        m.minSupportedVersionCode = root.optInt("minSupportedVersionCode", 0);
+        if (m.minSupportedVersionCode < 0) {
+            m.minSupportedVersionCode = 0;
+        }
+        m.mandatory = root.optBoolean("mandatory", false);
+        m.publishedAt = root.optString("publishedAt", "").trim();
+
+        JSONArray changes = root.optJSONArray("changelog");
+        if (changes != null) {
+            for (int i = 0; i < changes.length(); i++) {
+                String c = changes.optString(i, "").trim();
+                if (!c.isEmpty()) {
+                    m.changelog.add(c);
+                }
+            }
+        }
+
+        JSONObject apk = root.optJSONObject("apk");
+        if (apk == null) {
+            throw new IllegalArgumentException("清单缺少 apk 字段");
+        }
+        m.apkName = apk.optString("name", "").trim();
+        if (m.apkName.isEmpty()) {
+            m.apkName = "YuRemote-v" + m.versionName + ".apk";
+        }
+        m.apkSize = apk.optLong("size", 0L);
+        if (m.apkSize <= 0) {
+            throw new IllegalArgumentException("清单 apk.size 无效");
+        }
+        m.apkSha256 = apk.optString("sha256", "").trim().toLowerCase(Locale.US);
+        if (!isValidSha256(m.apkSha256)) {
+            throw new IllegalArgumentException("清单 apk.sha256 无效");
+        }
+        JSONArray urls = apk.optJSONArray("urls");
+        if (urls != null) {
+            for (int i = 0; i < urls.length(); i++) {
+                String u = urls.optString(i, "").trim();
+                if (u.isEmpty()) {
+                    continue;
+                }
+                if (!isAllowedApkUrl(u)) {
+                    throw new IllegalArgumentException("清单包含不允许的下载地址：" + u);
+                }
+                m.apkUrls.add(u);
+            }
+        }
+        if (m.apkUrls.isEmpty()) {
+            throw new IllegalArgumentException("清单没有可用的 APK 下载地址");
+        }
+        return m;
+    }
+
+    /** 64 位小写十六进制 SHA-256。 */
+    static boolean isValidSha256(String s) {
+        if (s == null || s.length() != 64) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            if (!hex) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 清单声明的 versionCode 比当前安装的大 → 有新版本。 */
+    static boolean isUpdateAvailable(Manifest m, int currentVersionCode) {
+        return m != null && m.versionCode > currentVersionCode;
+    }
+
+    /** 当前版本低于清单的最低支持版本 → 应强制更新。 */
+    static boolean isBelowMinSupported(Manifest m, int currentVersionCode) {
+        return m != null && m.minSupportedVersionCode > 0 && currentVersionCode < m.minSupportedVersionCode;
+    }
+
+    /** 从 URL 取主机名（用于界面展示数据源），失败返回空串。 */
+    static String hostOf(String url) {
+        if (url == null) {
+            return "";
+        }
+        try {
+            String host = new URI(url.trim()).getHost();
+            return host == null ? "" : host;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 153600000 → "146.5 MB"；不足 1 MB 用 KB。 */
+    static String formatSize(long bytes) {
+        if (bytes < 1024L * 1024L) {
+            return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
+        }
+        return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+}
