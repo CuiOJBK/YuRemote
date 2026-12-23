@@ -137,6 +137,7 @@ adb install -r build/YuRemote.apk
 ## 文档
 
 - [`DELIVERY.md`](DELIVERY.md)：完整交付说明与版本变更记录
+- [`docs/功能说明文档.md`](docs/功能说明文档.md)：按模块的功能说明（作用、场景、流程、输入输出、依赖、异常处理）
 - [`docs/api-analysis.md`](docs/api-analysis.md)：接口抓包与同源校验分析
 - [`docs/network-scan.md`](docs/network-scan.md)：网段识别、扫描、自动适配实现
 - [`docs/ipv6-fix.md`](docs/ipv6-fix.md)：IPv6 报错定位与修复
