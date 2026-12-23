@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.12`，`versionCode = 312` |
+| 版本 | `versionName = 3.0.13`，`versionCode = 313` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -876,3 +876,12 @@ adb shell settings put global package_verifier_enable 1
   - 按名称清理：`python scripts/cleanup_releases.py --name-pattern 'debug|测试' --keep-tags v3.0.0 --dry-run`
   - 清理旧迭代正式版：`python scripts/cleanup_releases.py --tag-pattern '^v3\.0\.(8|10)$' --include-stable --dry-run`
   - 确认无误后去掉 `--dry-run` 在终端运行并输入 `yes`（自动化才用 `--yes`）。
+
+## 17. v3.0.13 / 313：模型仓库过滤安装包 / 资产包类文件（2026-12-23）
+
+- 问题：`StoreActivity.isModelFile()` 只排除 txt/md/json/yaml/图片/脚本等后缀，`.apk`、`.assets`、`.yuai-assets`、`.zip` 会被当成「未知格式模型」在「全部」里兜底列出，可能被误点「导入」走 `/api/models/import`（仓库更新清单 `update.json` 的 json 已被排除，但更新 APK / 资产包同属非模型文件）。
+- 修复：新增纯规则类 `StoreFileRules`（`verify/src/com/yu/remote/StoreFileRulesTest.java`，26 项断言）——非模型后缀新增 `.apk / .assets / .yuai-assets / .zip`（大小写不敏感，按最后一段文件名判定；`.apk_model.rknn` 这类名字仍按模型处理）；`StoreActivity.isModelFile()` 改为委托 `StoreFileRules.isModelFile()`，其它逻辑（格式分支 ONNX/RKNN/HEF/ENGINE、未知格式仅在「全部」兜底、目录层级、下载/导入流程）不变。
+- 版本：`app/build.gradle` 3.0.13 / 313，`strings_text.xml` `app_version = v3.0.13`，README/DELIVERY 版本号同步；`update.json` 由 `scripts/release.sh --write-update` 重新生成，发布走 `scripts/release.sh`（immutable release + 魔搭镜像同步）。
+- 验证：`StoreFileRulesTest` 全 PASS；其余 JVM 回归测试全 PASS；`scripts/build_apk.sh` 通过；发布后 GitHub Release `v3.0.13` immutable 且资产 digest 一致、魔搭镜像 `update.json` + `apk/YuRemote-v3.0.13.apk` 同步并匿名回读校验。
+
+

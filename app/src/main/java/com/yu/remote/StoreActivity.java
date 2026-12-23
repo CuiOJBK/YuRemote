@@ -305,29 +305,11 @@ public class StoreActivity extends Activity {
     }
 
     /**
-     * 模型文件判定：排除标签/说明/元数据/图片等非模型文件后，其余文件都纳入列表。
-     * 已知格式分支：.rknn / .onnx / .hef / .engine；
-     * 其它格式（未知格式）不归属任何分支，只在「全部」中兜底展示，不被过滤隐藏。
+     * 模型文件判定：规则集中在 {@link StoreFileRules}（排除标签/说明/元数据/图片/脚本/安装包/资产包等
+     * 非模型文件，其余文件含未知格式都纳入列表、仅在「全部」中兜底展示）。
      */
     private static boolean isModelFile(String path) {
-        String name = path;
-        int slash = path.lastIndexOf('/');
-        if (slash >= 0) {
-            name = path.substring(slash + 1);
-        }
-        String lower = name.toLowerCase(Locale.US);
-        if (lower.isEmpty() || lower.startsWith(".")) {
-            return false; // 隐藏文件 / .gitattributes
-        }
-        String[] nonModel = {".txt", ".md", ".json", ".yaml", ".yml", ".csv", ".log",
-                ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico",
-                ".pdf", ".py", ".sh", ".bat", ".html", ".htm", ".css", ".js"};
-        for (String ext : nonModel) {
-            if (lower.endsWith(ext)) {
-                return false;
-            }
-        }
-        return true;
+        return StoreFileRules.isModelFile(path);
     }
 
     /** 从仓库文件列表筛出模型文件，并配对同目录的类别 txt。 */
