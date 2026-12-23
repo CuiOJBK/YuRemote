@@ -55,6 +55,11 @@ final class ExportTarget {
         return new ExportTarget(null, null, new File(dir, filename));
     }
 
+    /** Android 10+ 创建的 MediaStore 条目 URI；低版本为 null。 */
+    Uri uri() {
+        return uri;
+    }
+
     OutputStream open() throws IOException {
         if (uri != null) {
             OutputStream out = resolver.openOutputStream(uri);

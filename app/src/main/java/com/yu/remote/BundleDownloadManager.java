@@ -1,27 +1,27 @@
 package com.yu.remote;
 
-import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
-import android.util.Log;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 资产包下载会话（从魔搭仓库下载 .assets 到用户指定位置）：进程级单例，下载在独立线程执行。
+ * 资产包下载会话（从魔搭仓库下载 .assets 到本机）：进程级单例，下载在独立线程执行。
  * 与 BundleUploadManager 同构：
  * - 切后台 / 换页面继续下载，Activity 每次 onResume 通过 {@link #snapshot()} 恢复进度与结果；
  * - 运行中重复发起返回 false；
- * - 支持取消；失败 / 取消时删除本地半成品（不留下损坏的资产包）；
- * - 成功前完成大小与 SHA-256 校验。
+ * - 支持取消；失败 / 取消时删除已创建的半成品（不留下损坏的资产包）；
+ * - 成功前完成大小与 SHA-256 校验；
+ * - 保存位置与「导出资产包」一致：复用 {@link ExportTarget} 写入 Download/YUv2资产包/（不另设目录）。
  */
 final class BundleDownloadManager {
 
@@ -99,13 +99,13 @@ final class BundleDownloadManager {
     }
 
     /**
-     * 开始下载（后台线程执行，立即返回）。
+     * 开始下载（后台线程执行，立即返回）。保存到与「导出资产包」相同的文件夹（Download/YUv2资产包/）。
      *
-     * @param targetUri 用户通过系统「另存为」指定的保存位置（content:// 文档 URI）
+     * @param fileName 建议的本地文件名（仓库内文件名；重名时由系统自动改名）
      * @return false 表示已有下载进行中（禁止重复发起）
      */
     boolean start(final Context context, final String repoId, final String token, final String repoPath,
-                  final long size, final String sha256, final Uri targetUri, final String fileName) {
+                  final long size, final String sha256, final String fileName) {
         synchronized (this) {
             if (running) {
                 return false;
@@ -121,7 +121,7 @@ final class BundleDownloadManager {
         Thread worker = new Thread(new Runnable() {
             @Override
             public void run() {
-                runDownload(app, repoId, token, repoPath, size, sha256, targetUri, fileName);
+                runDownload(app, repoId, token, repoPath, size, sha256, fileName);
             }
         }, "bundle-download");
         worker.start();
@@ -139,24 +139,24 @@ final class BundleDownloadManager {
     }
 
     private void runDownload(Context app, String repoId, String token, String repoPath, long size,
-                             String sha256, Uri uri, String fileName) {
+                             String sha256, String fileName) {
         Result r = new Result();
         r.repoId = repoId;
         r.path = repoPath == null ? "" : repoPath;
-        r.fileName = fileName == null ? "" : fileName;
+        String suggested = BundleDownloadRules.suggestLocalFileName(
+                fileName == null || fileName.isEmpty() ? r.path : fileName);
+        r.fileName = suggested;
         r.sizeBytes = size;
-        r.savedUri = uri == null ? "" : uri.toString();
-        r.savedName = r.fileName;
-        if (uri == null) {
-            finishError(r, "保存", ModelScopeWriteClient.KIND_OTHER, "未指定本地保存位置");
-            return;
-        }
+        r.savedName = suggested;
+        ExportTarget target = null;
         OutputStream out = null;
         try {
             updateProgress(0, "正在连接仓库…");
-            out = app.getContentResolver().openOutputStream(uri, "wt");
+            // 与「导出资产包」共用 ExportTarget：保存位置 = Download/YUv2资产包/
+            target = ExportTarget.create(app, suggested);
+            out = target.open();
             if (out == null) {
-                throw new IOException("无法打开所选保存位置");
+                throw new IOException("无法写入下载文件");
             }
             BundleDownloadClient.download(repoId, token, r.path, size, sha256, out,
                     new BundleDownloadClient.Progress() {
@@ -185,15 +185,22 @@ final class BundleDownloadManager {
                 throw new IOException("保存文件失败：" + (ce.getMessage() == null ? "写入未完成" : ce.getMessage()));
             }
             out = null;
+            // Android 10+：清除 pending 标记，文件才会出现在文件管理器里
+            target.commit();
             r.ok = true;
             r.errorStage = "";
             r.errorKind = "";
             r.errorMessage = "";
-            String display = queryDisplayName(app, uri, r.fileName);
-            if (display != null && !display.isEmpty()) {
-                r.savedName = display;
+            Uri uri = target.uri();
+            if (uri != null) {
+                r.savedUri = uri.toString();
+                String display = queryDisplayName(app, uri, suggested);
+                if (display != null && !display.isEmpty()) {
+                    r.savedName = display;
+                }
             }
-            r.savedPath = BundleDownloadRules.displayPathFromUri(r.savedUri, r.savedName);
+            r.savedPath = downloadFolderPath(r.savedName);
+            target = null;
             running = false;
             progress = 100;
             message = "下载成功";
@@ -201,7 +208,7 @@ final class BundleDownloadManager {
             dispatch();
         } catch (ModelScopeWriteClient.WriteException e) {
             closeQuietly(out);
-            cleanupTarget(app, uri);
+            deleteTarget(target);
             if (ModelScopeWriteClient.KIND_CANCELLED.equals(e.kind)) {
                 finishCancelled(r, "已取消下载");
                 return;
@@ -209,7 +216,7 @@ final class BundleDownloadManager {
             finishError(r, "下载", e.kind, e.getMessage());
         } catch (IOException e) {
             closeQuietly(out);
-            cleanupTarget(app, uri);
+            deleteTarget(target);
             if (cancelRequested) {
                 finishCancelled(r, "已取消下载");
                 return;
@@ -217,15 +224,26 @@ final class BundleDownloadManager {
             finishError(r, "下载", ModelScopeWriteClient.KIND_NETWORK,
                     sanitize(e.getMessage() == null ? "下载失败" : e.getMessage(), token));
         } catch (RuntimeException e) {
-            // 例如保存位置无写入权限：任何异常都不允许出现「成功」假象
+            // 例如下载目录不可写：任何异常都不允许出现「成功」假象
             closeQuietly(out);
-            cleanupTarget(app, uri);
+            deleteTarget(target);
             if (cancelRequested) {
                 finishCancelled(r, "已取消下载");
                 return;
             }
             String detail = e.getMessage() == null ? "" : "：" + sanitize(e.getMessage(), token);
-            finishError(r, "保存", ModelScopeWriteClient.KIND_OTHER, "无法写入所选保存位置" + detail);
+            finishError(r, "保存", ModelScopeWriteClient.KIND_OTHER, "无法写入下载目录" + detail);
+        }
+    }
+
+    /** 与 ExportTarget 相同的路径约定：Download/YUv2资产包/<文件名>。 */
+    private static String downloadFolderPath(String fileName) {
+        try {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), ExportTarget.FOLDER);
+            return new File(dir, fileName == null ? "" : fileName).getAbsolutePath();
+        } catch (Exception e) {
+            return fileName == null ? "" : fileName;
         }
     }
 
@@ -272,23 +290,13 @@ final class BundleDownloadManager {
         });
     }
 
-    /** 失败 / 取消后删除已创建的目标文档（半成品），避免留下损坏的资产包。 */
-    private static void cleanupTarget(Context app, Uri uri) {
-        if (uri == null) {
-            return;
-        }
-        ContentResolver cr = app.getContentResolver();
-        try {
-            if (DocumentsContract.isDocumentUri(app, uri) && DocumentsContract.deleteDocument(cr, uri)) {
-                return;
+    /** 失败 / 取消后删除已创建的目标文件（半成品），避免留下损坏的资产包。 */
+    private static void deleteTarget(ExportTarget target) {
+        if (target != null) {
+            try {
+                target.delete();
+            } catch (Exception ignored) {
             }
-        } catch (Exception e) {
-            Log.w(TAG, "deleteDocument failed: " + e);
-        }
-        try {
-            cr.delete(uri, null, null);
-        } catch (Exception e) {
-            Log.w(TAG, "delete failed: " + e);
         }
     }
 

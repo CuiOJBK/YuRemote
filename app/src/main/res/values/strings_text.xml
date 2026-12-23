@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.2</string>
+    <string name="app_version">v3.0.3</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>
@@ -321,7 +321,7 @@
     <string name="download_none_in_repo">仓库中没有可下载的资产包（.assets）</string>
     <string name="download_select_title">选择要下载的资产包</string>
     <string name="download_asset_item">%1$s · %2$s</string>
-    <string name="download_pick_none">没有可用的保存位置选择器</string>
+    <string name="download_picker_subtitle">仓库：%1$s · 共 %2$d 个资产包</string>
     <string name="download_waiting">正在准备下载…</string>
     <string name="download_cancel">取消下载</string>
     <string name="download_cancelled">已取消下载</string>

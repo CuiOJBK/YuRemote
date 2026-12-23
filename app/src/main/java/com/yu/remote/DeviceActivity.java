@@ -14,13 +14,16 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -44,7 +47,6 @@ public class DeviceActivity extends Activity {
     private static final String KEY_BASE = "base_url";
     private static final int REQUEST_ASSET_FILE = 2001;
     private static final int REQUEST_UPLOAD_FILE = 2002;
-    private static final int REQUEST_DOWNLOAD_SAVE = 2003;
     private static final long POLL_INTERVAL_MS = 3000L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -84,9 +86,6 @@ public class DeviceActivity extends Activity {
     private ProgressBar downloadProgressBar;
     private TextView downloadCancelButton;
     private boolean downloadPreparing;
-    private ModelScopeWriteClient.AssetFile pendingDownloadAsset;
-    private String pendingDownloadRepoId;
-    private String pendingDownloadToken;
     private final BundleDownloadManager.Listener downloadListener = new BundleDownloadManager.Listener() {
         @Override
         public void onDownloadStateChanged(BundleDownloadManager.State state) {
@@ -463,14 +462,6 @@ public class DeviceActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_DOWNLOAD_SAVE
-                && (resultCode != RESULT_OK || data == null || data.getData() == null)) {
-            // 用户取消「另存为」：清掉待下载资产包与临时持有的令牌引用
-            pendingDownloadAsset = null;
-            pendingDownloadRepoId = null;
-            pendingDownloadToken = null;
-            return;
-        }
         if (resultCode != RESULT_OK || data == null) {
             return;
         }
@@ -482,8 +473,6 @@ public class DeviceActivity extends Activity {
             startImportAssets(uri);
         } else if (requestCode == REQUEST_UPLOAD_FILE) {
             onUploadAssetPicked(uri);
-        } else if (requestCode == REQUEST_DOWNLOAD_SAVE) {
-            onDownloadSavePicked(uri);
         }
     }
 
@@ -1023,70 +1012,102 @@ public class DeviceActivity extends Activity {
         }, "bundle-download-list").start();
     }
 
-    /** 资产包选择弹窗（「指定资产包」）：列出仓库中全部 .assets 路径与大小。 */
+    /** 资产包选择弹窗（与模型选择等弹窗同一套卡片风格）：列出仓库中全部 .assets，点击即开始下载。 */
     private void showDownloadAssetPicker(final String repoId, final String token,
                                          final List<ModelScopeWriteClient.AssetFile> files) {
-        final String[] labels = new String[files.size()];
-        for (int i = 0; i < files.size(); i++) {
-            ModelScopeWriteClient.AssetFile f = files.get(i);
-            labels[i] = getString(R.string.download_asset_item, f.path,
-                    BundleUploadManager.formatSize(f.size));
+        if (isFinishing()) {
+            return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.download_select_title)
-                .setItems(labels, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        onDownloadAssetChosen(repoId, token, files.get(which));
-                    }
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+        final View content = getLayoutInflater().inflate(R.layout.dialog_bundle_download_picker, null);
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+
+        TextView subtitle = (TextView) content.findViewById(R.id.downloadPickerSubtitle);
+        subtitle.setText(getString(R.string.download_picker_subtitle, repoId, files.size()));
+        final LinearLayout list = (LinearLayout) content.findViewById(R.id.downloadPickerList);
+        ScrollView scroll = (ScrollView) content.findViewById(R.id.downloadPickerScroll);
+        content.findViewById(R.id.downloadPickerCancel).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+
+        int estimatedHeight = 0;
+        for (int i = 0; i < files.size(); i++) {
+            final ModelScopeWriteClient.AssetFile f = files.get(i);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(52));
+            row.setPadding(dp(12), dp(8), dp(12), dp(8));
+            row.setBackgroundResource(R.drawable.bg_model_row);
+            row.setClickable(true);
+
+            TextView name = new TextView(this);
+            name.setText(f.fileName());
+            name.setTextSize(15);
+            name.setTextColor(ThemeKit.color(this, R.attr.yu_text_primary));
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            row.addView(name);
+
+            TextView meta = new TextView(this);
+            meta.setText(getString(R.string.download_asset_item, f.path,
+                    BundleUploadManager.formatSize(f.size)));
+            meta.setTextSize(11);
+            meta.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+            meta.setMaxLines(1);
+            meta.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            meta.setPadding(0, dp(2), 0, 0);
+            row.addView(meta);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    onDownloadAssetChosen(repoId, token, f);
+                }
+            });
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowParams.bottomMargin = dp(2);
+            list.addView(row, rowParams);
+            estimatedHeight += dp(54);
+        }
+        // 列表超过 400dp 时固定高度，避免弹窗顶出屏幕
+        int maxHeight = dp(400);
+        scroll.getLayoutParams().height = Math.min(estimatedHeight + dp(8), maxHeight);
+
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.dimAmount = 0.68f;
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setAttributes(params);
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+            window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
     }
 
-    /** 用户指定资产包后，打开系统「另存为」界面，由用户指定本地保存位置与文件名。 */
+    /** 用户指定资产包后直接开始后台下载（保存位置与「导出资产包」相同：Download/YUv2资产包/）。 */
     private void onDownloadAssetChosen(String repoId, String token,
                                        ModelScopeWriteClient.AssetFile file) {
-        pendingDownloadAsset = file;
-        pendingDownloadRepoId = repoId;
-        pendingDownloadToken = token;
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, BundleDownloadRules.suggestLocalFileName(file.path));
-        try {
-            startActivityForResult(intent, REQUEST_DOWNLOAD_SAVE);
-        } catch (RuntimeException e) {
-            pendingDownloadAsset = null;
-            showDownloadMessage(getString(R.string.download_pick_none));
-        }
-    }
-
-    /** 「另存为」返回保存位置（content:// 文档 URI）后开始后台下载。 */
-    private void onDownloadSavePicked(Uri uri) {
-        if (uri == null) {
-            return;
-        }
-        if (BundleDownloadManager.get().isRunning()) {
-            toast(getString(R.string.download_busy));
-            return;
-        }
-        ModelScopeWriteClient.AssetFile file = pendingDownloadAsset;
-        String repoId = pendingDownloadRepoId;
-        String token = pendingDownloadToken;
-        pendingDownloadAsset = null;
-        pendingDownloadRepoId = null;
-        pendingDownloadToken = null;
         if (file == null || TextUtils.isEmpty(repoId) || TextUtils.isEmpty(token)) {
             return;
         }
-        startBundleDownload(repoId, token, file, uri);
+        startBundleDownload(repoId, token, file);
     }
 
     private void startBundleDownload(String repoId, String token,
-                                     ModelScopeWriteClient.AssetFile file, Uri uri) {
+                                     ModelScopeWriteClient.AssetFile file) {
         boolean started = BundleDownloadManager.get().start(this, repoId, token, file.path,
-                file.size, file.sha256, uri, BundleDownloadRules.baseName(file.path));
+                file.size, file.sha256, BundleDownloadRules.suggestLocalFileName(file.path));
         if (!started) {
             toast(getString(R.string.download_busy));
             return;

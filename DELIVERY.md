@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.2`，`versionCode = 302` |
+| 版本 | `versionName = 3.0.3`，`versionCode = 303` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,13 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 3.3 下载弹窗风格统一、保存位置改为导出目录（3.0.3 / 303）
+
+- **弹窗风格**：`选择要下载的资产包` 由系统 `AlertDialog.setItems` 改为自定义弹窗 `dialog_bundle_download_picker.xml`（与 `dialog_model_picker` / `dialog_asset_confirm` / `dialog_export_done` 同一套：`bg_card` 圆角卡片 + 18dp 阴影、6dp 外框、18/16dp 内边距、16sp 粗体标题、11sp 次要说明「仓库：… · 共 N 个资产包」、列表行 15sp 主色文件名 + 11sp 次要「路径 · 大小」（`bg_model_row` 按压态、行高 ≥ 52dp、0.92 屏宽、列表超过 400dp 内部滚动）、底部 42dp `bg_button_ghost` 全宽「取消」按钮；行点击即关闭弹窗并开始下载。
+- **保存位置**：先核对「导出资产包」已指定的保存位置为 `ExportTarget` → Android 10+ MediaStore `Download/YUv2资产包/`（低版本公共下载目录 `Downloads/YUv2资产包/`）。下载改为直接复用 `ExportTarget.create/open/commit/delete` 保存到同一文件夹，**移除系统「另存为」（`ACTION_CREATE_DOCUMENT` / `REQUEST_DOWNLOAD_SAVE`）选择流程**，不另设目录、不改动 `ExportTarget.FOLDER` 与导出流程；同名文件由 MediaStore 自动改名为 `名称 (1).assets`（不覆盖），保存位置文案显示实际落盘文件名（回读 MediaProvider 的 `DISPLAY_NAME`）。
+- 涉及文件：`DeviceActivity.java`（弹窗与下载入口）、`activity` 资源新增 `dialog_bundle_download_picker.xml`、`strings_text.xml`（新增 `download_picker_subtitle`，删除不再使用的 `download_pick_none`，`app_version = v3.0.3`）、`BundleDownloadManager.java`（改用 `ExportTarget`，新增 `start(..., fileName)` 重载参数，去除 URI 保存流程）、`ExportTarget.java`（仅新增包内 `uri()` 访问器用于回读文件名，导出逻辑未改）、`app/build.gradle`（3.0.3 / 303）、`README.md`/`DELIVERY.md`。下载客户端、校验、取消 / 失败清理与错误文案不变。
+- 真机验证（NX629J，3.0.3/303）：新弹窗渲染为卡片风格（标题 / 仓库副标题 / 8 个资产包行 / 取消按钮 / 第 8 行起可滚动）；点 `my_asset_test.assets` 立即下载（无需另存为）→ 成功卡片显示「保存位置：/storage/emulated/0/Download/YUv2资产包/my_asset_test.assets」，文件 1,024 字节，sha256 `047ed1ef…8fed` 与仓库一致；再次下载同名文件 → 自动保存为 `my_asset_test (1).assets`（原文件保留，成功卡片显示 `(1)` 文件名）；配置指向不存在仓库 → 仍弹「读取仓库资产包失败：仓库不存在或当前令牌无权访问」。JVM 回归 109 项全 PASS（未改规则类）。
 
 ## 3.2 从仓库下载资产包到本地（3.0.2 / 302）
 
