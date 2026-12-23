@@ -828,3 +828,22 @@ adb shell settings put global package_verifier_enable 1
   - 实网自检（生产 `STRICT_GATE`，真实 `update.json` → GitHub Release 资产）：重定向到 `release-assets.githubusercontent.com`（在白名单内），95,705,645 B / 70 s 完成，SHA-256 与清单一致；jsDelivr 镜像清单亦返回 versionCode 307。
 - 构建验证：`scripts/build_apk.sh` 通过（rc=0），3.0.7（307）正式证书签名，产物 95,722,112 B；`aapt2 dump badging` 含 `REQUEST_INSTALL_PACKAGES`，`xmltree` 含 `.UpdateInstallReceiver exported=false`；dex 含 `UpdateInstallReceiver`、`INSTALL_RESULT`、安装文案。
 - 未执行：真机安装/覆盖升级冒烟（本机无 adb 设备）——需在手机验证：点版本号看到 3.0.8 清单 → 下载进度 → 校验 → 首次跳「安装未知应用」授权 → 返回继续 → 系统确认弹窗 → 覆盖安装成功重启；以及签名不一致（3.0.6 旧证书）应被 `verifyApkFile` 拦下并提示卸载重装。
+
+
+---
+
+## 15. 自动更新真机验证记录（2026-12-23，nubia NX629J / Android 11 / SDK 30）
+
+设备：`ba8e166a`（NX629J，nubia，Android 11 / API 30，1080x2340@480dpi，Wi-Fi 192.168.3.170）。
+
+关键发现与修复：
+1. **国内网络可达性（真机 curl 实测）**：设备所在 Wi-Fi 下 `raw.githubusercontent.com` / `cdn.jsdelivr.net` / `github.com`（Release 下载）全部连接重置（HTTP 000），仅 `modelscope.cn` 可达（200）。→ 清单源改为 **魔搭镜像优先**（`C995411602/YuRemote-update`，国内首选）+ raw + jsDelivr 回退；`update.json` 的 `apk.urls` = [魔搭, GitHub]；魔搭 APK 直链 302 → `cdn-lfs-cn-1.modelscope.cn`（已在 `APK_HOSTS` 白名单）。
+2. **首次授权误报未授权（v3.0.8/3.0.9 踩坑，3.0.10/3.0.12 修复）**：
+   - 现象：点「下载并安装」→ 跳「安装未知应用」设置页 → 开启开关返回后弹「更新未完成：未开启「安装未知应用」权限」，必须点「重试」才能拉起系统安装弹窗。
+   - 根因：`UpdateInstaller.installPermissionIntent()` 带了 `FLAG_ACTIVITY_NEW_TASK`，`startActivityForResult` 拉起后系统立即以 `RESULT_CANCELED` 回调 → 返回瞬间 `canRequestPackageInstalls()` 仍为 false → 误判。
+   - 修复：去掉 `FLAG_ACTIVITY_NEW_TASK`；`onActivityResult` 轮询确认（10×300ms）；`syncUpdateUi` 回前台兜底（发现已授权直接 `resumeAfterPermission`）。
+3. **终态重复弹窗**：`UpdateManager.consumeTerminalState()` 把已展示的 SUCCESS/FAILED/CANCELLED 消费回 IDLE，Activity 重建不再重复弹「安装完成」。
+
+最终通过链路（3.0.11 基线包 → 3.0.12）：安装 3.0.11（正式证书）→ 点版本号 → 「发现新版本 v3.0.12」（数据源 modelscope.cn）→「下载并安装」→ 魔搭 CDN 下载 95.7 MB（<4s）→ SHA-256/签名校验 → 首次跳「安装未知应用」→ 开开关返回 → **自动**进入系统安装确认（版本 3.0.12 / 95.72 MB）→ 点「安装」→ 安装成功（`versionCode=312 versionName=3.0.12`，签名 `ee9947ec` 与旧版一致，`lastUpdateTime=2026-12-23 18:59:43`）→ 启动显示 `v3.0.12 · 点按检查更新` → 再次检查显示「已是最新版本（312 / 清单 312，数据源 modelscope.cn）」。全程 logcat 无 FATAL。
+
+未覆盖：3.0.6 旧 debug 证书包覆盖安装被 `signature mismatch` 拦截的路径（设备初始未装旧版，未实测）；下载暂停/断点续传真机只做了 JVM 本地 HttpServer 覆盖未在设备弱网复现。
