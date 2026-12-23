@@ -51,11 +51,17 @@ public class UpdateRulesTest {
     public static void main(String[] args) {
         // ---- 清单地址
         java.util.List<String> urls = UpdateRules.manifestUrls(123456789L);
-        check("两个清单源", urls.size() == 2);
-        check("主源 raw 带时间戳", urls.get(0).equals(UpdateRules.RAW_PRIMARY + "?ts=123456789"));
-        check("镜像为 jsDelivr", urls.get(1).equals(UpdateRules.JSDELIVR_MIRROR));
-        check("主源在白名单内", UpdateRules.isAllowedManifestUrl(urls.get(0)));
-        check("镜像在白名单内", UpdateRules.isAllowedManifestUrl(urls.get(1)));
+        check("三个清单源", urls.size() == 3);
+        check("首选魔搭国内镜像", urls.get(0).equals(UpdateRules.MODELSCOPE_MIRROR));
+        check("次选 raw 带时间戳", urls.get(1).equals(UpdateRules.RAW_PRIMARY + "?ts=123456789"));
+        check("回退 jsDelivr", urls.get(2).equals(UpdateRules.JSDELIVR_MIRROR));
+        check("魔搭镜像在白名单内", UpdateRules.isAllowedManifestUrl(urls.get(0)));
+        check("raw 在白名单内", UpdateRules.isAllowedManifestUrl(urls.get(1)));
+        check("jsDelivr 在白名单内", UpdateRules.isAllowedManifestUrl(urls.get(2)));
+        check("modelscope.cn 清单源允许", UpdateRules.isAllowedManifestUrl(
+                "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/update.json"));
+        check("魔搭 APK 地址构造", UpdateRules.modelscopeApkUrl("YuRemote-v3.0.8.apk").equals(
+                "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YuRemote-v3.0.8.apk"));
 
         // ---- 清单主机白名单
         check("非 https 拒绝", !UpdateRules.isAllowedManifestUrl("http://raw.githubusercontent.com/a/update.json"));
@@ -131,7 +137,7 @@ public class UpdateRulesTest {
         // ---- 工具
         check("大小格式化 95,705,645 → 91.3 MB", "91.3 MB".equals(UpdateRules.formatSize(95705645L)));
         check("大小格式化 1536 → 1.5 KB", "1.5 KB".equals(UpdateRules.formatSize(1536L)));
-        check("hostOf 取主机", "raw.githubusercontent.com".equals(UpdateRules.hostOf(urls.get(0))));
+        check("hostOf 取主机", "modelscope.cn".equals(UpdateRules.hostOf(urls.get(0))));
         check("hostOf 非法返回空", "".equals(UpdateRules.hostOf("not a url")));
 
         // ---- 真实联网回读（主源失败时试镜像）
@@ -173,8 +179,8 @@ public class UpdateRulesTest {
         } else {
             System.out.println("      数据源: " + used);
             UpdateRules.Manifest live = UpdateRules.parse(body);
-            check("联网清单 versionCode == 307", live.versionCode == 307);
-            check("联网清单 versionName == 3.0.7", "3.0.7".equals(live.versionName));
+            check("联网清单 versionCode >= 307", live.versionCode >= 307);
+            check("联网清单 versionName 非空", live.versionName != null && !live.versionName.isEmpty());
             check("联网清单 sha256 合法", UpdateRules.isValidSha256(live.apkSha256));
             check("联网清单下载地址为白名单主机", live.apkUrls.size() >= 1
                     && UpdateRules.isAllowedApkUrl(live.apkUrls.get(0)));

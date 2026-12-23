@@ -16,6 +16,7 @@ if [ "${1:-}" = "--write-update" ]; then MODE="update-only"; shift; fi
 APK="${1:-$ROOT/build/YuRemote-最终版.apk}"
 API="https://api.github.com"
 TMP="$ROOT/build/release-tmp"; mkdir -p "$TMP"
+MS_REPO="${YUREMOTE_MS_REPO:-C995411602/YuRemote-update}"
 UPLOAD="https://uploads.github.com"
 CERT_SHA256="ceb2bd34fdff5812b03778b4cfa3e6b07d6f221fc1232e6954c085b767255745"
 
@@ -37,8 +38,8 @@ echo "APK : $APK"
 echo "大小: $SIZE 字节  sha256: $SHA"
 
 # ---- 1. update.json ----
-export YR_VC="$VERSION_CODE" YR_VN="$VERSION_NAME" YR_TAG="$TAG" YR_ASSET="$ASSET" YR_SHA="$SHA" YR_SIZE="$SIZE" YR_REPO="$REPO" YR_CERT="$CERT_SHA256"
-export YR_CHANGELOG="${YUREMOTE_CHANGELOG:-发布签名切换为正式证书 CN=YuRemote（3.0.6 及更早版本由旧调试证书签名，需先卸载旧版再安装本版）|Release 启用不可变发布：tag 与附件发布后锁定，资产带 SHA-256 digest|根目录新增 update.json 版本清单（versionCode / sha256 / size / 下载地址）}"
+export YR_VC="$VERSION_CODE" YR_VN="$VERSION_NAME" YR_TAG="$TAG" YR_ASSET="$ASSET" YR_SHA="$SHA" YR_SIZE="$SIZE" YR_REPO="$REPO" YR_CERT="$CERT_SHA256" YR_MS_REPO="$MS_REPO"
+export YR_CHANGELOG="${YUREMOTE_CHANGELOG:-发布签名切换为正式证书 CN=YuRemote（3.0.6 及更早版本由旧调试证书签名，需先卸载旧版再安装本版）|Release 启用不可变发布：tag 与附件发布后锁定，资产带 SHA-256 digest|魔搭镜像仓库 C995411602/YuRemote-update 同步 update.json 与 APK，国内网络更新首选该源}"
 python - "$ROOT/update.json" <<'PY'
 import datetime, json, os, sys
 path = sys.argv[1]
@@ -51,7 +52,8 @@ same = bool(prev and prev.get("versionCode") == vc and (prev.get("apk") or {}).g
 if same:
     print("update.json 未变化（复用已发布时间）")
     sys.exit(0)
-url = "https://github.com/%s/releases/download/%s/%s" % (os.environ["YR_REPO"], os.environ["YR_TAG"], os.environ["YR_ASSET"])
+ms = "https://modelscope.cn/models/%s/resolve/master/apk/%s" % (os.environ.get("YR_MS_REPO", "C995411602/YuRemote-update"), os.environ["YR_ASSET"])
+gh = "https://github.com/%s/releases/download/%s/%s" % (os.environ["YR_REPO"], os.environ["YR_TAG"], os.environ["YR_ASSET"])
 doc = {
     "schema": 1,
     "versionCode": vc,
@@ -65,7 +67,7 @@ doc = {
         "name": os.environ["YR_ASSET"],
         "size": size,
         "sha256": sha,
-        "urls": [url],
+        "urls": [ms, gh],
     },
 }
 open(path, "w", encoding="utf-8", newline="\n").write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
@@ -183,4 +185,19 @@ URL="https://github.com/$REPO/releases/download/$TAG/$ASSET"
 CODE=$(curl -s -o /dev/null -w "%{http_code}" -L -r 0-0 -H "Range: bytes=0-0" "$URL")
 echo "下载直链 Range 探测: HTTP $CODE  $URL"
 [ "$CODE" = "206" ] || [ "$CODE" = "200" ] || { echo "直链不可用"; exit 1; }
-echo "DONE: $TAG 已按 immutable release 发布"
+# ---- 7. 同步魔搭国内镜像（国内网络 raw/jsDelivr/GitHub 不可达，镜像为真机可用源） ----
+echo "=== 7. 同步魔搭镜像仓库 $MS_REPO ==="
+python -m modelscope.cli.cli upload "$MS_REPO" "$APK" "apk/$ASSET" > "$TMP/ms_apk.log" 2>&1 || { echo "魔搭 APK 上传失败："; tail -5 "$TMP/ms_apk.log"; exit 1; }
+echo "魔搭 APK 已上传: apk/$ASSET"
+python -m modelscope.cli.cli upload "$MS_REPO" "$ROOT/update.json" "update.json" > "$TMP/ms_json.log" 2>&1 || { echo "魔搭 update.json 上传失败："; tail -5 "$TMP/ms_json.log"; exit 1; }
+echo "魔搭 update.json 已上传"
+# 匿名回读校验：清单版本/sha 与实际一致、APK 镜像地址可下载且首字节 Range 206
+MS_MANIFEST="https://modelscope.cn/models/$MS_REPO/resolve/master/update.json"
+MS_APK_URL=$(python -c "import json,sys;d=json.load(open(sys.argv[1],encoding='utf-8'));print(d['apk']['urls'][0])" "$ROOT/update.json")
+MS_SHA=$(curl -s -m 20 "$MS_MANIFEST" | python -c "import sys,json;d=json.load(sys.stdin);print(d['apk']['sha256'], d['versionCode'])" 2>/dev/null || true)
+echo "魔搭清单回读: $MS_SHA  期望: $SHA $VERSION_CODE"
+[ "$MS_SHA" = "$SHA $VERSION_CODE" ] || { echo "魔搭 update.json 回读不一致"; exit 1; }
+MS_CODE=$(curl -s -o /dev/null -w "%{http_code}" -L -r 0-0 -m 30 "$MS_APK_URL")
+echo "魔搭 APK 直链 Range 探测: HTTP $MS_CODE  $MS_APK_URL"
+[ "$MS_CODE" = "206" ] || [ "$MS_CODE" = "200" ] || { echo "魔搭 APK 直链不可用"; exit 1; }
+echo "DONE: $TAG 已按 immutable release 发布，并同步魔搭镜像"

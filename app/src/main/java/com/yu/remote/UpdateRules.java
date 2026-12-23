@@ -30,10 +30,13 @@ final class UpdateRules {
     static final String RAW_PRIMARY = "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + "/update.json";
     /** 镜像：jsDelivr 加速仓库文件。 */
     static final String JSDELIVR_MIRROR = "https://cdn.jsdelivr.net/gh/" + REPO + "@" + BRANCH + "/update.json";
+    /** 国内镜像仓库：魔搭（真机实测国内网络 raw/jsDelivr/GitHub 均被连接重置，仅魔搭可达，故放首位）。 */
+    static final String MS_REPO = "C995411602/YuRemote-update";
+    static final String MODELSCOPE_MIRROR = "https://modelscope.cn/models/" + MS_REPO + "/resolve/master/update.json";
 
     /** 允许拉取清单的主机（只认 HTTPS + 白名单，拒绝任意源）。 */
     static final Set<String> MANIFEST_HOSTS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
-            "raw.githubusercontent.com", "cdn.jsdelivr.net")));
+            "modelscope.cn", "raw.githubusercontent.com", "cdn.jsdelivr.net")));
 
     /** 允许出现在清单里的 APK 下载主机（当前 GitHub，预留 jsDelivr / 魔搭镜像）。 */
     static final Set<String> APK_HOSTS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
@@ -59,12 +62,18 @@ final class UpdateRules {
         String sourceHost = "";
     }
 
-    /** 按优先级排列的清单地址：主源（带 cacheBuster）→ jsDelivr 镜像。 */
+    /** 按优先级排列的清单地址：魔搭国内镜像 → GitHub raw（带 cacheBuster）→ jsDelivr。 */
     static List<String> manifestUrls(long cacheBuster) {
-        List<String> urls = new ArrayList<String>(2);
+        List<String> urls = new ArrayList<String>(3);
+        urls.add(MODELSCOPE_MIRROR);
         urls.add(RAW_PRIMARY + "?ts=" + cacheBuster);
         urls.add(JSDELIVR_MIRROR);
         return urls;
+    }
+
+    /** 魔搭镜像仓库里的 APK 地址（release.sh 写进 update.json 的 apk.urls[0]）。 */
+    static String modelscopeApkUrl(String apkFileName) {
+        return "https://modelscope.cn/models/" + MS_REPO + "/resolve/master/apk/" + apkFileName;
     }
 
     static boolean isAllowedManifestUrl(String url) {

@@ -1,22 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 307,
-  "versionName": "3.0.7",
-  "tag": "v3.0.7",
+  "versionCode": 308,
+  "versionName": "3.0.8",
+  "tag": "v3.0.8",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-23T09:39:52Z",
+  "publishedAt": "2026-12-23T10:24:48Z",
   "changelog": [
-    "发布签名切换为正式证书 CN=YuRemote（3.0.6 及更早版本由旧调试证书签名，需先卸载旧版再安装本版）",
-    "Release 启用不可变发布：tag 与附件发布后锁定，资产带 SHA-256 digest",
-    "根目录新增 update.json 版本清单（versionCode / sha256 / size / 下载地址）"
+    "APP 新增自动更新：点按顶栏版本号检查清单 → versionCode 比对 → 下载（断点续传）→ SHA-256 与签名校验 → 系统安装器确认安装",
+    "新增魔搭国内镜像 C995411602/YuRemote-update，update.json 与 APK 同步发布（国内网络首选）",
+    "版本清单 apk.urls 提供魔搭 + GitHub 双下载地址"
   ],
   "apk": {
-    "name": "YuRemote-v3.0.7.apk",
-    "size": 95705645,
-    "sha256": "f51981ce6cf07cfaacd1d225037c1e1f22984bad3d75188cd216a9af2fd00a13",
+    "name": "YuRemote-v3.0.8.apk",
+    "size": 95722112,
+    "sha256": "debb0ccbf0b83c4a05f556fd5f3b33be21f1f88e0131faac8f73a44ab34fb692",
     "urls": [
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.7/YuRemote-v3.0.7.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YuRemote-v3.0.8.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.8/YuRemote-v3.0.8.apk"
     ]
   }
 }
