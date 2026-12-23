@@ -3,6 +3,7 @@ package com.yu.remote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -62,6 +63,12 @@ public class BundleUploadConfigActivity extends Activity {
             @Override
             public void onClick(View v) {
                 createRepo();
+            }
+        });
+        findViewById(R.id.uploadGuideButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(BundleUploadConfigActivity.this, UploadGuideActivity.class));
             }
         });
 

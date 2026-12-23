@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.4</string>
+    <string name="app_version">v3.0.5</string>
     <string name="action_reboot">重启</string>
     <string name="action_poweroff">关机</string>
     <string name="action_device_admin">设备管理</string>
@@ -330,4 +330,50 @@
 资产包：%2$s
 大小：%3$s
 保存位置：%4$s</string>
+    <!-- 上传配置教程（魔搭上传设置 → 图文教程） -->
+    <string name="title_upload_guide">上传配置教程</string>
+    <string name="guide_back">‹</string>
+    <string name="upload_guide_entry">查看上传配置教程（图文步骤）</string>
+    <string name="guide_intro">照着下面 5 步操作即可完成配置，全程约 3 分钟。要点：仓库必须是「非公开」的私有仓库，访问令牌必须选「写权限令牌」。访问令牌等同账号密码，不要发给他人或截图分享（本教程截图中的令牌区域已打码）。</string>
+    <string name="guide_step1_title">第 1 步 · 登录魔搭社区</string>
+    <string name="guide_step1_body">1. 用手机或电脑浏览器打开魔搭社区：https://www.modelscope.cn
+2. 点右上角「登录 / 注册」，用手机号或支付宝扫码完成登录（没有账号先注册）。
+3. 登录成功后右上角会显示你的头像和昵称，说明已经登录。</string>
+    <string name="guide_step2_title">第 2 步 · 打开「访问令牌」页面</string>
+    <string name="guide_step2_body">入口：登录后点右上角头像 →「个人中心」→ 左侧菜单「设置」下的「访问令牌」；
+也可以直接打开网址：https://www.modelscope.cn/my/settings/token
+进入页面后点「新建访问令牌」按钮，会展开 4 种令牌类型（仅读权限令牌 / 写权限令牌 / 细粒度令牌 / 管理员权限令牌）。</string>
+    <string name="guide_step2_caption">图 1：访问令牌页（① 地址栏；② 新建访问令牌；③ 选「写权限令牌」）</string>
+    <string name="guide_step3_title">第 3 步 · 新建并复制「写权限令牌」</string>
+    <string name="guide_step3_body">1. 在展开的菜单里点「写权限令牌」（只读权限不能上传；细粒度、管理员权限不必选）。
+2. 弹窗「写权限令牌」中，在「请输入令牌名称」里填一个自己认得的名字（如 yu-upload，只用于区分用途）。
+3. 「令牌有效期」选「长期使用」；想更安全可选「短期使用」并设置时长（到期后需重新生成）。
+4. 点「新建令牌」生成。生成后立刻点令牌后面的复制图标，把 ms- 开头的一整串复制下来（列表里默认打码显示，点「眼睛」图标可查看）。
+注意：令牌只会在生成时完整显示一次；最多可同时保有 10 个有效令牌，丢失就删掉旧的重新生成。</string>
+    <string name="guide_step3_caption">图 2：写权限令牌弹窗（① 权限说明；② 令牌名称；③ 有效期；④ 新建令牌）</string>
+    <string name="guide_step4_title">第 4 步 · 获取「魔搭仓库 ID」</string>
+    <string name="guide_step4_body">仓库 ID 的格式是「用户名/仓库名」，形如 C995411602/yu_asset_upload_test_tmp（中间是半角斜杠 /，前后不要有空格）。
+方法 A：在魔搭「个人中心 → 我创建的」里打开你的模型仓库，看页面标题下方显示的「用户名 / 仓库名」，点右侧复制图标可一键复制。
+方法 B：看浏览器地址栏 https://www.modelscope.cn/models/用户名/仓库名 ，/models/ 后面的两段就是仓库 ID。
+要求：仓库必须是「非公开」（私有仓库）——仓库标题旁显示「非公开」才可用；公开仓库上传会被拦截并提示「仅支持上传到私有仓库」。
+还没有仓库：在 APP「魔搭上传设置」的「魔搭仓库 ID」里填「你的用户名/新仓库名」，点「一键创建仓库（私有）」即可自动创建一个私有仓库。</string>
+    <string name="guide_step4_caption">图 3：仓库页（① 地址栏；② 仓库 ID 与复制图标；③「非公开」标签）</string>
+    <string name="guide_step5_title">第 5 步 · 填写到 APP 的「魔搭上传设置」</string>
+    <string name="guide_step5_body">1. 回到 APP：首页 →「设备管理」→ 资产卡里的「魔搭上传设置」。
+2. 「魔搭仓库 ID」：粘贴第 4 步复制的 用户名/仓库名。
+3. 「访问令牌」：粘贴第 3 步复制的 ms- 开头的令牌（输入框是密码样式，不明文显示）。
+4. 「记住访问令牌」开关：开启 = 令牌明文保存在 Download/YUv2资产包/yu_asset_upload_config.json（不加密）；关闭 = 只在本次 APP 进程内有效、不写入文件，重启 APP 后要重新填写。
+5. 点「保存配置」，下方状态变为「当前配置：用户名/仓库名」即保存成功。
+6. 返回「设备管理」页点「上传本机资产包」，选择 .assets 资产包即可上传（上传时设备需要处于停止运行状态）。</string>
+    <string name="guide_notes_title">所需权限与注意事项</string>
+    <string name="guide_notes_body">● 令牌权限：必须选「写权限令牌」；只读令牌上传会被拒绝并提示无权限。
+● 仓库权限：仓库要属于你自己的账号且为私有（非公开）；上传只新增文件，不改动仓库里的其他文件。
+● 令牌等同账号密码：不要发给他人、不要截图或提交到代码仓库；本教程截图中的令牌区域均已打码处理。
+● APP 内令牌只保存在本机配置文件（明文、不加密）；「记住」关闭时不落盘；错误提示中的令牌会显示为 ***。
+● 上传文件名与内容不做任何修改，直接传到仓库根目录；遇到同名文件会弹窗让你重命名或取消，不会静默覆盖。
+● 常见错误对照：
+　· 访问令牌无效或已过期 → 重新生成新的写权限令牌并保存配置；
+　· 仅支持上传到私有仓库 → 到仓库设置把可见性改为私有，或用「一键创建仓库（私有）」；
+　· 仓库不存在，请检查仓库 ID 是否正确 → 核对 用户名/仓库名 拼写与斜杠；
+　· 请求过于频繁，请稍后再试 → 等几分钟再试。</string>
 </resources>

@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.4`，`versionCode = 304` |
+| 版本 | `versionName = 3.0.5`，`versionCode = 305` |
 | 交付日期 | 2026-11-28 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -319,6 +319,20 @@ Wi-Fi 配置页状态卡里把「设备 IP」拆成独立一行，右侧加「�
 - 日志上限 30 行，避免长时间使用累积。
 
 **踩坑**：R8 混淆把新 Activity 变成 `j`，导致 `ActivityNotFoundException`。根因是构建脚本读项目根的 `proguard-rules.pro`（不是 app/ 下那份），补 `-keep class com.yu.remote.LanBlockActivity { *; }` 解决。App 内 `ApiClient.request()` 已拆信封，Activity 里不能再按 `{ok,data}` 解析。
+
+## 3.5 魔搭上传设置新增「上传配置教程」（图文）（3.0.5 / 305）
+
+- 入口：`BundleUploadConfigActivity`（魔搭上传设置）安全提示下方新增 `uploadGuideButton`「查看上传配置教程（图文步骤）」（42dp 幽灵按钮样式，`yu_accent`），点击打开 `UploadGuideActivity`。
+- 新增 `UploadGuideActivity` + `activity_upload_guide.xml`（ScrollView + 卡片式步骤，沿用 `bg_card` / `yu_*` 主题色）：简介 + 5 步 + 「所需权限与注意事项」共 7 张卡片：
+  1. 登录魔搭社区（www.modelscope.cn，右上角头像昵称确认登录）；
+  2. 打开访问令牌页（头像 → 个人中心 → 设置 → 访问令牌，或直达 https://www.modelscope.cn/my/settings/token），点「新建访问令牌」展开 4 种令牌类型（仅读 / 写权限 / 细粒度 / 管理员）；
+  3. 选「写权限令牌」→ 弹窗填写令牌名称（如 yu-upload）→ 有效期「长期使用 / 短期使用」→「新建令牌」→ 立即复制 ms- 开头令牌（只完整显示一次；最多 10 个有效令牌）；
+  4. 获取「魔搭仓库 ID」= 用户名/仓库名（仓库页标题下方的「用户名 / 仓库名」+ 复制图标，或地址栏 /models/ 后两段），仓库标题旁须显示「非公开」；没有仓库可用「一键创建仓库（私有）」；
+  5. 填写到 APP：设备管理 → 魔搭上传设置 → 粘贴仓库 ID 与令牌 → 「记住访问令牌」开关说明（开=明文落盘 Download/YUv2资产包/yu_asset_upload_config.json，关=仅进程内有效）→ 保存配置 → 回设备管理页「上传本机资产包」；
+  6. 注意事项：写权限令牌、仓库须为本人私有、令牌等同密码不要分享/截图、令牌脱敏 `***`、上传到仓库根目录且同名弹窗重命名、常见错误对照（令牌无效/非私有仓库/仓库不存在/限流）。
+- 截图：用本机 Edge（已登录魔搭的真实页面）抓取并标注——`drawable-nodpi/guide_tokens.jpg`（访问令牌页 + 新建菜单展开，标 ①②③）、`guide_token_create.jpg`（写权限令牌弹窗，标 ①②③④）、`guide_repo_id.jpg`（私有仓库页，标地址栏 / 仓库 ID 复制 / 「非公开」标签）；三张图均对令牌值区域二次遮盖（「令牌值已打码」），不含真实访问令牌。
+- 其他改动：`AndroidManifest.xml` 注册 `UploadGuideActivity`（exported=false）；`proguard-rules.pro` 加 `-keep class com.yu.remote.UploadGuideActivity { *; }`；`strings_text.xml` 新增教程文案并 `app_version = v3.0.5`；`app/build.gradle` `versionName 3.0.5`（305）。未改动上传/下载的既有流程与接口。
+- 真机验证（NX629J，3.0.5/305）：魔搭上传设置页显示「查看上传配置教程（图文步骤）」→ 点击进入「上传配置教程」页；滚动查看 5 步 + 注意事项，3 张标注截图正常渲染（①②③④ 编号与图注一致），无崩溃；JVM 回归 109 项全 PASS。
 
 ## 3.4 资产包上传去除设备码目录，直接上传到仓库根目录（3.0.4 / 304）
 

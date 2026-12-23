@@ -83,6 +83,13 @@
             android:parentActivityName=".DeviceActivity" />
 
         <activity
+            android:name=".UploadGuideActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_upload_guide"
+            android:parentActivityName=".BundleUploadConfigActivity" />
+
+        <activity
             android:name=".StoreActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
