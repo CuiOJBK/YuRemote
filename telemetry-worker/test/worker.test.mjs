@@ -88,4 +88,16 @@ const env2 = { KV: makeKV() };
 r = await handler(new Request('https://x.workers.dev/stats'), env2);
 ok('未配 ADMIN_TOKEN 时 /stats 200', r.status === 200);
 
+// 8) CORS 头 + /dashboard 页面
+let r2 = await handler(new Request('https://x.workers.dev/stats?token=secret-test-token'), env);
+ok('stats 带 CORS 头', r2.headers.get('access-control-allow-origin') === '*');
+r2 = await handler(new Request('https://x.workers.dev/dashboard'), env);
+ok('dashboard 无 token → 401', r2.status === 401);
+r2 = await handler(new Request('https://x.workers.dev/dashboard?token=secret-test-token'), env);
+const page = await r2.text();
+ok('dashboard 带 token → 200 html', r2.status === 200 && (r2.headers.get('content-type') || '').includes('text/html'));
+ok('dashboard 含设备数/版本分布', page.includes('设备总数') && page.includes('316 · 3.0.16') && page.includes('YUv2 Hub 安装/更新统计'));
+r2 = await handler(new Request('https://x.workers.dev/stats?token=x', { method: 'OPTIONS' }), env);
+ok('OPTIONS 预检 204 + CORS', r2.status === 204 && r2.headers.get('access-control-allow-origin') === '*');
+
 console.log('RESULT passed=' + passed);

@@ -933,3 +933,10 @@ adb shell settings put global package_verifier_enable 1
   - `MainActivity.onCreate` 调 `UpdateTelemetry.reportOnce(this)`。
 - 验证：部署后 `/hit` 200、坏参数 400、无 token `/stats` 401、带 token 聚合正确（冒烟记录已从 KV 删除，`totalDevices=0`）；真机安装 3.0.16 启动后 `/stats` 出现 1 台设备 `316|3.0.16`（详见发布记录/日志）。
 
+## 22. 统计面板：Worker `/dashboard` 与单文件 HTML 工具（2026-12-23）
+
+- Worker（`telemetry-worker/`）新增：所有 JSON 响应带 `Access-Control-Allow-Origin: *`（`OPTIONS` 预检 204）；`GET /dashboard?token=<ADMIN_TOKEN>` 服务端渲染统计页面（设备总数/上报总次数/升级设备数三卡片 + 各版本分布与升级分布条形图，60 秒自动刷新，缺 token 返回 401 文本）；`worker.test.mjs` 扩到 25 项（CORS、dashboard 401/200、页面内容、OPTIONS）。
+- 单文件工具：`scripts/make_stats_html.py` 从 `../keys/telemetry-worker-url.txt` + `telemetry-admin-token.txt` 生成 `YUv2-统计面板.html`（内嵌 Worker 地址与只读查询 token，JS `fetch /stats` 渲染同样的卡片/条形图，30 秒自动刷新、刷新按钮、错误提示，明暗主题自适应）→ 输出到桌面、工作区根、`keys/` 各一份（不带进仓库）。“任意电脑”拷贝这一个 HTML 双击即可（需能访问 telemetry.cjy007.de5.net）。
+- 验证：无头 Edge 以 `file://` 打开桌面 HTML 截图通过（读出 设备总数 2 / 上报总次数 2 / 316·3.0.16×2）；在本机 Edge 打开给用户演示（标题「YUv2 Hub 安装/更新统计」）。
+- 注意：HTML 内嵌只读查询 token，勿公开分享；泄露后可用 `wrangler secret put ADMIN_TOKEN` 换新 token 并重新运行 make_stats_html.py。
+
