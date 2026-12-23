@@ -81,6 +81,7 @@ bash scripts/build_apk.sh
 adb install -r "build/YUv2 Hub.apk"
 ```
 
+- 查看安装/更新数量（匿名统计，Cloudflare Worker）：双击 `scripts\query_stats.bat`，或 `python scripts/telemetry_stats.py`（脚本读仓库外 `../keys/` 的地址与查询 token；口径见 DELIVERY §21）
 - 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.16：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.16/YUv2Hub-v3.0.16.apk`；魔搭国内镜像 `https://modelscope.cn/models/C995411602/YuRemote-update`；仓库已开启 immutable releases，tag 与附件发布后不可改）
 - 发布：`bash scripts/release.sh --write-update` 生成 `update.json` → 提交推送 → `bash scripts/release.sh`（draft → 上传 → 校验 digest → publish，仓库已开启 immutable releases）
 - 清理调试/测试版本：`python scripts/cleanup_releases.py --prerelease yes --dry-run`（先列待删清单与数量并确认；保护 latest、正式版与不匹配版本，详见 DELIVERY §16）
