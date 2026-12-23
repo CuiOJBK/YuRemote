@@ -5,3 +5,10 @@ build/
 __pycache__/
 local.properties
 .idea/
+
+# 正式签名密钥与本地签名配置：绝不入库
+*.keystore
+*.jks
+*.p12
+keys/
+yuremote-release.properties

@@ -64,7 +64,7 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 - **同源校验**：`Origin` / `Referer` 必须跟随实际连接地址（IP），不能写主机名，否则设备返回 `403 请从设备控制台页面执行此操作`
 - **GeckoView 集成**：默认构建依赖仓库外 `../geckoview/` 产物（AAR 解包产物、classes.jar、omni.ja、15 个 arm64 so、r8-9.6.3.jar、androidx-deps）；缺失时用 `NO_GECKO=1` 出瘦包
 - **构建环境**：`scripts/build_apk.sh` 用 `cygpath` 转 Windows 路径，仅支持 Windows + Git Bash；依赖 `../toolchain` 下的便携 JDK 17 与 Android SDK 34，不需要 Gradle
-- **签名**：使用仓库内 `debug.keystore`（`CN=Android Debug`），正式分发请换正式证书
+- **签名**：正式发布用仓库外密钥库（默认 `../keys/yuremote-release.p12`，配置 `../keys/yuremote-release.properties`，可用环境变量 `YUREMOTE_SIGN_PROP` 覆盖）；证书 `CN=YuRemote`，SHA-256 `ceb2bd34fdff5812b03778b4cfa3e6b07d6f221fc1232e6954c085b767255745`。仓库内不放任何签名密钥，缺签名配置时构建直接失败；密钥丢失将导致存量用户无法升级，务必备份
 - **网络**：手机与设备必须在同一局域网；仅支持 IPv4
 - **体积**：GeckoView 内核使 APK 约 95 MB，且仅打包 arm64-v8a
 
@@ -133,7 +133,7 @@ adb install -r build/YuRemote.apk
 - **GeckoView 分支**：仅 arm64-v8a，需 Android 8.0+（API 26）；首次进入控制中心冷启动约 3–5 秒。低版本或未打包内核时退回系统 WebView。
 - **模型仓库**：模型来源于互联网，是否能用需自测（仓库页有红字备注）；导入 ONNX 时设备会现场转换为 RKNN，耗时可达数分钟，转换期间推理暂停；导入是否成功取决于设备端对该格式的支持，失败会在界面显示设备端错误信息；下载文件仅本地缓存，打开 APP 或再次进入模型仓库时会被自动清理（未导入的需重新下载）。
 - **资产操作**：导入 / 导出资产包前设备需处于停止运行状态。
-- **签名**：当前为 `debug.keystore` 签名，正式分发请替换。
+- **签名**：正式证书 `CN=YuRemote`（密钥在仓库外）；3.0.6 及之前为 `debug.keystore` 签名，存量用户需卸载重装一次才能升级到新证书版本。
 
 ## 文档
 

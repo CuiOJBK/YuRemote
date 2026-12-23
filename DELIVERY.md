@@ -766,3 +766,17 @@ adb shell settings put global package_verifier_enable 1
 | 扫描行为 | `NetworkScanner.MAX_HOSTS`、`scan()` 并发、`fingerprint()` |
 | 配色与圆角 | `res/values/colors.xml` + `res/drawable/bg_*.xml` |
 | 默认后台地址 | `MainActivity.DEFAULT_BASE` |
+
+---
+
+## 11. 正式发布签名（2026-12-23 起）
+
+- 发布包改用仓库外密钥库签名，**不再使用 `debug.keystore`**（已从 git 跟踪移除，历史提交里仍可查到，已废弃）。
+- 密钥库：`../keys/yuremote-release.p12`（PKCS12，别名 `yuremote`，RSA 4096，有效期 10000 天）
+- 签名配置：`../keys/yuremote-release.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`，可选 `storeType`）；可用环境变量 `YUREMOTE_SIGN_PROP` 指向其他路径。两者都在仓库之外、`chmod 600`。
+- 证书：`CN=YuRemote, OU=Release, O=YuRemote, L=Local, C=CN`
+- 证书 SHA-256：`ceb2bd34fdff5812b03778b4cfa3e6b07d6f221fc1232e6954c085b767255745`
+- 构建行为：`scripts/build_apk.sh` 找不到签名配置或密钥库时直接 `exit 1`，并校验产物证书不含 `CN=Android Debug`，杜绝回退 debug 签名。
+- **升级影响**：3.0.6 及之前的包由公开的 debug 密钥签名，Android 不允许换签名覆盖安装 → 存量用户升级到新证书版本必须先卸载重装一次。
+- **务必离线备份 `../keys/yuremote-release.p12` 与 `.properties`**：密钥丢失后所有已安装用户都无法原地升级。
+- 验证（2026-12-23）：`bash scripts/build_apk.sh` 全流程通过，`apksigner verify --print-certs` 输出 `Signer #1 certificate DN: CN=YuRemote, OU=Release, O=YuRemote, L=Local, C=CN`；缺配置负例 `exit 1`。

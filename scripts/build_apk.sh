@@ -185,15 +185,35 @@ PY
 "$BT/zipalign.exe" -f -p 4 "$OUTW\\app-dex.apk" "$OUTW\\app-aligned.apk"
 
 echo "[6/6] 签名"
-KS="$ROOT/debug.keystore"
-if [ ! -f "$KS" ]; then
-  keytool -genkeypair -keystore "$(cygpath -w "$KS")" -storepass android -keypass android \
-    -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+# 正式发布签名：密钥库与口令在仓库之外（默认 ../keys/yuremote-release.properties，
+# 可用环境变量 YUREMOTE_SIGN_PROP 指向别的 properties）。绝不回退到 debug 证书。
+SIGN_PROP="${YUREMOTE_SIGN_PROP:-$ROOT/../keys/yuremote-release.properties}"
+if [ ! -f "$SIGN_PROP" ]; then
+  echo "缺少正式签名配置：$SIGN_PROP（需要 storeFile / storePassword / keyAlias / keyPassword）"
+  echo "拒绝使用 debug 证书签发布包；密钥丢失将导致存量用户无法升级，请先备份。"
+  exit 1
 fi
-"$BT/apksigner.bat" sign --ks "$(cygpath -w "$KS")" --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey --out "$OUTW\\YuRemote.apk" "$OUTW\\app-aligned.apk"
-"$BT/apksigner.bat" verify --print-certs "$OUTW\\YuRemote.apk" | head -4
+prop() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$SIGN_PROP" | tr -d '\r' | head -1; }
+KS_PROP="$(prop storeFile)"
+KS_TYPE="$(prop storeType)"; KS_TYPE="${KS_TYPE:-PKCS12}"
+KS_ALIAS="$(prop keyAlias)"
+export YUREMOTE_KS_PASS="$(prop storePassword)"
+export YUREMOTE_KEY_PASS="$(prop keyPassword)"
+if [ -z "$KS_PROP" ] || [ ! -f "$KS_PROP" ]; then
+  echo "签名配置里的 storeFile 不存在：${KS_PROP:-<空>}"; exit 1
+fi
+if [ -z "$KS_ALIAS" ] || [ -z "$YUREMOTE_KS_PASS" ] || [ -z "$YUREMOTE_KEY_PASS" ]; then
+  echo "签名配置不完整（keyAlias/storePassword/keyPassword）"; exit 1
+fi
+"$BT/apksigner.bat" sign --ks "$(cygpath -w "$KS_PROP")" --ks-type "$KS_TYPE" \
+  --ks-pass env:YUREMOTE_KS_PASS --key-pass env:YUREMOTE_KEY_PASS \
+  --ks-key-alias "$KS_ALIAS" --out "$OUTW\\YuRemote.apk" "$OUTW\\app-aligned.apk"
+unset YUREMOTE_KS_PASS YUREMOTE_KEY_PASS
+CERTS=$("$BT/apksigner.bat" verify --print-certs "$OUTW\\YuRemote.apk" 2>&1)
+echo "$CERTS" | grep -E "Signer #1 certificate DN|SHA-256 digest" || echo "$CERTS" | head -6
+if echo "$CERTS" | grep -q "CN=Android Debug"; then
+  echo "错误：产物仍是 debug 证书签名，中止"; rm -f "$OUT/YuRemote.apk"; exit 1
+fi
 # 本次编译产物文件名加「最终版」标识（先按 ASCII 名签名再重命名，避免 bat 处理中文路径）
 rm -f "$OUT/YuRemote-最终版.apk"
 mv "$OUT/YuRemote.apk" "$OUT/YuRemote-最终版.apk"
