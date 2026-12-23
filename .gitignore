@@ -1,6 +1,7 @@
 build/
 .gradle/
 *.apk
+!dist/*.apk
 *.pyc
 __pycache__/
 local.properties
