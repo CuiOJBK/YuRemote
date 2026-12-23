@@ -10,7 +10,7 @@
 | 当前版本 | `3.0.13`（versionCode 313） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
-| 产物 | `build/YuRemote-最终版.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a）；成品 APK 随版本发布在 GitHub Releases（附件） |
+| 产物 | `build/YUv2 Hub.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a）；成品 APK 随版本发布在 GitHub Releases（附件，`YuRemote-vX.Y.Z.apk`） |
 
 ## 为什么需要它
 
@@ -75,17 +75,17 @@ YU v2 的网页控制台需要 Chromium 90+，而部分设备（如 NX629J / And
 ```bash
 # 构建 APK（Windows + Git Bash，仓库根目录执行；脚本会清空 build/）
 bash scripts/build_apk.sh
-# 产物：build/YuRemote.apk
+# 产物：build/YUv2 Hub.apk
 
 # 安装到手机
-adb install -r build/YuRemote.apk
+adb install -r "build/YUv2 Hub.apk"
 ```
 
 - 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.13：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.13/YuRemote-v3.0.13.apk`；魔搭国内镜像 `https://modelscope.cn/models/C995411602/YuRemote-update`；仓库已开启 immutable releases，tag 与附件发布后不可改）
 - 发布：`bash scripts/release.sh --write-update` 生成 `update.json` → 提交推送 → `bash scripts/release.sh`（draft → 上传 → 校验 digest → publish，仓库已开启 immutable releases）
 - 清理调试/测试版本：`python scripts/cleanup_releases.py --prerelease yes --dry-run`（先列待删清单与数量并确认；保护 latest、正式版与不匹配版本，详见 DELIVERY §16）
 - 需要不含 GeckoView 的瘦包时：`NO_GECKO=1 bash scripts/build_apk.sh`
-- 使用仓库外已签名成品时，把上面路径换成对应 APK 即可（如交付包里的 `YuRemote-v1-最终版.apk`）
+- 编译产物文件名固定为 `YUv2 Hub.apk`（仓库 `build/YUv2 Hub.apk`，桌面交付同名）；使用仓库外已签名成品时把上面路径换成对应 APK 即可
 
 ### 基本使用
 
@@ -111,7 +111,7 @@ adb install -r build/YuRemote.apk
 ## 二次开发
 
 - **Android Studio**：打开 `YuRemote/`，AGP 8.5.2（Gradle 8.5.2，`android.useAndroidX=false`）；仓库未包含 gradle wrapper
-- **命令行**：`bash scripts/build_apk.sh`，产物在 `build/YuRemote-最终版.apk`（脚本会清空 `build/`）
+- **命令行**：`bash scripts/build_apk.sh`，产物在 `build/YUv2 Hub.apk`（脚本会清空 `build/`）
 - 接口集中在 `ApiClient.request()` 与 `ApiClient.importModel()`；扫描行为在 `NetworkScanner`（`MAX_HOSTS` / `threadCount` / `fingerprint()`）；主题校验 `python scripts/theme_check.py`；授权链路联调可用 `scripts/mock_license_server.py`
 - 新增 Activity 必须在根目录 `proguard-rules.pro` 里 keep，否则 R8 混淆后无法启动
 - 回归测试：`verify/src/com/yu/remote/StoreNamingTest.java`（JVM 直接运行）校验模型仓库导入文件名只取 basename、不带父目录/路径；`verify/src/com/yu/remote/StoreCleanupTest.java` 校验遗留下载文件（含 `.part` / 旧命名）清理与幂等；`verify/src/com/yu/remote/BundleUploadRulesTest.java` 校验资产包上传纯规则（文件校验 / 仓库 ID / 停机判断 / LFS 阈值 / 根目录目标路径与提交信息 / 配置编解码，41 项）；`verify/src/com/yu/remote/ModelScopeWriteClientTest.java` 校验手写 Base64 与可见性常量（8 项）；`verify/src/com/yu/remote/BundleDownloadRulesTest.java` 校验资产包下载纯规则（`.assets` 识别 / 下载直链编码 / 重定向解析 / 鉴权主机判断 / 建议文件名 / 保存位置描述，36 项）

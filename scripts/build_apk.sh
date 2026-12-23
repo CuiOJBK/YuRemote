@@ -214,9 +214,9 @@ echo "$CERTS" | grep -E "Signer #1 certificate DN|SHA-256 digest" || echo "$CERT
 if echo "$CERTS" | grep -q "CN=Android Debug"; then
   echo "错误：产物仍是 debug 证书签名，中止"; rm -f "$OUT/YuRemote.apk"; exit 1
 fi
-# 本次编译产物文件名加「最终版」标识（先按 ASCII 名签名再重命名，避免 bat 处理中文路径）
-rm -f "$OUT/YuRemote-最终版.apk"
-mv "$OUT/YuRemote.apk" "$OUT/YuRemote-最终版.apk"
+# 编译产物固定命名为「YUv2 Hub.apk」（先按 ASCII 名 YuRemote.apk 签名，再重命名，避免 bat 处理空格路径）
+rm -f "$OUT/YUv2 Hub.apk"
+mv "$OUT/YuRemote.apk" "$OUT/YUv2 Hub.apk"
 
-ls -la "$OUT/YuRemote-最终版.apk"
-echo "DONE: $OUT/YuRemote-最终版.apk"
+ls -la "$OUT/YUv2 Hub.apk"
+echo "DONE: $OUT/YUv2 Hub.apk"

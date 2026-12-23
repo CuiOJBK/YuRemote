@@ -13,7 +13,7 @@ REPO="${YUREMOTE_REPO:-CuiOJBK/YuRemote}"
 BRANCH="${YUREMOTE_BRANCH:-main}"
 MODE="publish"
 if [ "${1:-}" = "--write-update" ]; then MODE="update-only"; shift; fi
-APK="${1:-$ROOT/build/YuRemote-最终版.apk}"
+APK="${1:-$ROOT/build/YUv2 Hub.apk}"
 API="https://api.github.com"
 TMP="$ROOT/build/release-tmp"; mkdir -p "$TMP"
 MS_REPO="${YUREMOTE_MS_REPO:-C995411602/YuRemote-update}"

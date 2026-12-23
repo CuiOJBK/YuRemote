@@ -884,4 +884,11 @@ adb shell settings put global package_verifier_enable 1
 - 版本：`app/build.gradle` 3.0.13 / 313，`strings_text.xml` `app_version = v3.0.13`，README/DELIVERY 版本号同步；`update.json` 由 `scripts/release.sh --write-update` 重新生成，发布走 `scripts/release.sh`（immutable release + 魔搭镜像同步）。
 - 验证：`StoreFileRulesTest` 全 PASS；其余 JVM 回归测试全 PASS；`scripts/build_apk.sh` 通过；发布后 GitHub Release `v3.0.13` immutable 且资产 digest 一致、魔搭镜像 `update.json` + `apk/YuRemote-v3.0.13.apk` 同步并匿名回读校验。
 
+## 18. 编译产物命名固定为 `YUv2 Hub.apk`（2026-12-23 起）
+
+- 用户明确要求：以后编译完成后的 APK 文件名依旧命名为「YUv2 Hub」。
+- `scripts/build_apk.sh`：签名仍按 ASCII 中间名 `build/YuRemote.apk` 输出（避免 bat 处理空格路径），结束后重命名为 **`build/YUv2 Hub.apk`**，日志与 `DONE:` 输出同步。
+- `scripts/release.sh` 默认 APK 路径改为 `build/YUv2 Hub.apk`（仍可用参数覆盖）；GitHub Release 附件名与 `update.json` 的 `apk.name`/下载 URL 保持 `YuRemote-vX.Y.Z.apk` 不变（避免文件名中的空格影响更新清单 URL 与自动更新下载）。
+- 桌面交付副本：以后发版复制为 `YUv2 Hub.apk`（同名覆盖）。
+- README 产物路径/安装命令/二次开发章节同步。
 
