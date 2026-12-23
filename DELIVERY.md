@@ -847,3 +847,32 @@ adb shell settings put global package_verifier_enable 1
 最终通过链路（3.0.11 基线包 → 3.0.12）：安装 3.0.11（正式证书）→ 点版本号 → 「发现新版本 v3.0.12」（数据源 modelscope.cn）→「下载并安装」→ 魔搭 CDN 下载 95.7 MB（<4s）→ SHA-256/签名校验 → 首次跳「安装未知应用」→ 开开关返回 → **自动**进入系统安装确认（版本 3.0.12 / 95.72 MB）→ 点「安装」→ 安装成功（`versionCode=312 versionName=3.0.12`，签名 `ee9947ec` 与旧版一致，`lastUpdateTime=2026-12-23 18:59:43`）→ 启动显示 `v3.0.12 · 点按检查更新` → 再次检查显示「已是最新版本（312 / 清单 312，数据源 modelscope.cn）」。全程 logcat 无 FATAL。
 
 未覆盖：3.0.6 旧 debug 证书包覆盖安装被 `signature mismatch` 拦截的路径（设备初始未装旧版，未实测）；下载暂停/断点续传真机只做了 JVM 本地 HttpServer 覆盖未在设备弱网复现。
+
+
+---
+
+## 16. GitHub Releases 清理工具（`scripts/cleanup_releases.py`，2026-12-23）
+
+用途：删除调试/测试阶段发布的 Release（亦可清掉已发布的旧迭代版本），**先列清单+数量并要求确认，绝不误删正式版 / 最新稳定版 / 不匹配版本**。
+
+- 识别目标（可任意组合，规则间为“或”，命中即候选）：
+  - `--name-pattern REGEX`：Release 名称匹配（大小写不敏感）
+  - `--tag-pattern REGEX`：标签名匹配
+  - `--prerelease {any,yes,no}`：按预发布标记筛选（yes=仅预发布 / no=仅非预发布）
+- 保护规则（硬性，优先于匹配）：
+  1. GitHub `/releases/latest` 返回的最新稳定版永远保留（即使命中规则、即使 `--include-stable`）；
+  2. `--keep-tags a,b`、`--keep-tag-pattern`、`--keep-name-pattern` 命中的版本永远保留；
+  3. 正式发布版本（非草稿、非预发布、标签符合 `--official-pattern`，默认 `^v?\d+\.\d+\.\d+$`）默认受保护，必须显式加 `--include-stable` 才允许删除（仍不删 latest）；
+  4. 不匹配任何识别规则的版本自动保留（原因“未匹配清理规则”）。
+- 流程：分页拉全量 Release（含草稿/预发布）→ 分类 → 打印待删除清单与数量 + 保留清单与原因 → 交互确认（必须输入 `yes`；非交互环境未加 `--yes` 一律中止）→ 逐个 `DELETE /repos/{repo}/releases/{id}` → 输出“已删除版本 / 删除失败 / 保留版本”清单与合计；`--dry-run` 只列计划不删；`--delete-tags` 可同时删 git tag 引用（默认不删）；`--json-out` 导出结果；`--repo` 默认 `CuiOJBK/YuRemote`；凭据顺序 `--token` > `GITHUB_TOKEN` > `~/.git-credentials`。
+- 测试：`scripts/test_cleanup_releases.py` 18 项全 PASS（未匹配保留、latest 保护、正式版默认保护、`--include-stable` 仍保护 latest、名称/标签/预发布匹配、多规则记录、keep-tags/keep-pattern、草稿不算正式版、dry-run 不删、非交互/输错词取消、输 yes 删除并输出清单、--yes 跳过、删除失败上报）。
+- 实网 dry-run（仓库现有 5 个 Release：v3.0.12 latest、v3.0.10、v3.0.8、v3.0.7、v3.0.6）：
+  - `--tag-pattern '^v3\.0\.(8|10)$'`（不带 `--include-stable`）→ 待删除 0，v3.0.8/v3.0.10 标注“正式发布版本…需 --include-stable”；v3.0.12 标注“最新稳定版本（latest）”；v3.0.7/v3.0.6“未匹配清理规则”。
+  - 加 `--include-stable` → 待删除 2（v3.0.10、v3.0.8），保留 3（v3.0.12 latest / v3.0.7 / v3.0.6）。
+  - `--prerelease yes` → 待删除 0（当前仓库无预发布版本）。
+  - 非交互且无 `--yes` → 打印计划后中止，未删除任何版本（已实测）。
+- 典型用法：
+  - 清理带预发布标记的测试版：`python scripts/cleanup_releases.py --prerelease yes --dry-run`
+  - 按名称清理：`python scripts/cleanup_releases.py --name-pattern 'debug|测试' --keep-tags v3.0.0 --dry-run`
+  - 清理旧迭代正式版：`python scripts/cleanup_releases.py --tag-pattern '^v3\.0\.(8|10)$' --include-stable --dry-run`
+  - 确认无误后去掉 `--dry-run` 在终端运行并输入 `yes`（自动化才用 `--yes`）。
