@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.16`，`versionCode = 316` |
+| 版本 | `versionName = 3.0.17`，`versionCode = 317` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -939,4 +939,17 @@ adb shell settings put global package_verifier_enable 1
 - 单文件工具：`scripts/make_stats_html.py` 从 `../keys/telemetry-worker-url.txt` + `telemetry-admin-token.txt` 生成 `YUv2-统计面板.html`（内嵌 Worker 地址与只读查询 token，JS `fetch /stats` 渲染同样的卡片/条形图，30 秒自动刷新、刷新按钮、错误提示，明暗主题自适应）→ 输出到桌面、工作区根、`keys/` 各一份（不带进仓库）。“任意电脑”拷贝这一个 HTML 双击即可（需能访问 telemetry.cjy007.de5.net）。
 - 验证：无头 Edge 以 `file://` 打开桌面 HTML 截图通过（读出 设备总数 2 / 上报总次数 2 / 316·3.0.16×2）；在本机 Edge 打开给用户演示（标题「YUv2 Hub 安装/更新统计」）。
 - 注意：HTML 内嵌只读查询 token，勿公开分享；泄露后可用 `wrangler secret put ADMIN_TOKEN` 换新 token 并重新运行 make_stats_html.py。
+
+## 23. v3.0.17 / 317：模型仓库新增搜索（按文件 / 文件夹名称检索，2026-12-23）
+
+- 入口与搜索框：`activity_store.xml` 头部标题行右侧新增 `storeSearchButton`「搜索」；点击展开 `storeSearchBar`（`storeSearchInput` 输入框 + `storeSearchClear`「清除」+ `storeSearchCancel`「取消」，42dp 幽灵按钮、`bg_input`、与全站控件规格一致）；输入框 `imeOptions=actionSearch`。
+- 交互与状态：
+  - 输入实时检索（`TextWatcher`）：`searching && isActiveQuery(query)` 时 `render()` 走 `renderSearch()`；查询为空（含清空）时保持目录浏览视图；当前查询下无匹配 → 列表区显示「未找到与「x」匹配的文件或文件夹」，状态栏显示「搜索「x」：0 个文件夹 · 0 个模型」。
+  - 结果分两段：**匹配的文件夹**（`buildSearchFolderRow`：文件夹名 + 路径 + 模型数，点击 `enterFolderFromSearch()` 退出搜索并进入该目录）；**匹配的模型**（`buildSearchItemRow`：文件名 + 位置 + 大小/类别，点击 `showSearchItemInfoDialog()` 弹出信息对话框：位置/分类·格式·大小/类别文件 + 取消/下载（已下载则为导入）→ 走既有 `onItemAction` 下载/详情/导入链路）。
+  - 清除：清空输入并隐藏「清除」按钮（按钮仅在有文字时显示）→ 回到目录浏览。
+  - 取消 / 返回键 / 顶栏返回键：`closeSearch()` 退出搜索、恢复进入搜索前的目录与滚动；`onBackPressed` 与 `storeBack` 统一走 `handleBackNav()`（搜索态优先退出搜索，否则 `goUp()`，根目录再 finish）。
+  - 与现有目录浏览兼容：格式筛选（全部/ONNX/RKNN/HEF/ENGINE）在搜索态仍生效（文件按 `matchesFormat`、文件夹按 `dirMatches`）；搜索态隐藏路径栏；`render()` 统一调度，下载/导入/详情/进度刷新逻辑未改（`refreshActionButtons` 照常）。
+- 纯规则：新增 `StoreSearchRules`（`normalizeQuery` 去空白转小写 / `matchesName` 忽略大小写子串 / `isActiveQuery`）+ `verify/src/com/yu/remote/StoreSearchRulesTest.java` 20 项 PASS。
+- 其他：`strings_text.xml` 新增 10 条搜索文案、`app_version=v3.0.17`；`app/build.gradle` 3.0.17/317；`README.md` 模型仓库条目补充搜索说明。
+- 验证：`StoreSearchRulesTest` 20 项 PASS；`build_apk.sh` 通过（正式签名 CN=YuRemote），aapt2 确认 3.0.17 / 317；**真机未执行**（当时 adb 无设备连接）——设备连上后按以下要点手测：点「搜索」展开搜索框 → 输入 `dawan` 应列出匹配模型（带位置/大小）→ 点击弹信息框（取消/下载）→ 输入 `三角洲` 应列出匹配文件夹 → 点击进入该目录并退出搜索 → 输入不存在词显示无结果提示 → 点「清除」回目录浏览 → 「取消」/返回键退出搜索回原目录 → 格式筛选/下载/导入照常。
 

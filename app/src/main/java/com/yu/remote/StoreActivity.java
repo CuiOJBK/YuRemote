@@ -11,12 +11,18 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -30,6 +36,8 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +96,15 @@ public class StoreActivity extends Activity {
     private boolean convPolling;
 
     /** 模型详情弹窗（点击下载后立即弹出；内含下载进度条与导入按钮）。 */
+    // 搜索（按文件 / 文件夹名称检索仓库内的内容）
+    private boolean searching;          // 搜索栏是否展开（搜索模式）
+    private String searchQuery = "";    // 当前查询（已去首尾空白）
+    private View searchButton;
+    private LinearLayout searchBar;
+    private EditText searchInput;
+    private TextView searchClearButton;
+    private TextView searchCancelButton;
+
     private Dialog detailDialog;
     private StoreItem detailDialogItem;
     private ProgressBar detailProgress;
@@ -154,6 +171,57 @@ public class StoreActivity extends Activity {
         storeScroll = (ScrollView) findViewById(R.id.storeScroll);
         pathBar = (LinearLayout) findViewById(R.id.storePathBar);
         pathText = (TextView) findViewById(R.id.storePathText);
+
+        searchButton = findViewById(R.id.storeSearchButton);
+        searchBar = (LinearLayout) findViewById(R.id.storeSearchBar);
+        searchInput = (EditText) findViewById(R.id.storeSearchInput);
+        searchClearButton = (TextView) findViewById(R.id.storeSearchClear);
+        searchCancelButton = (TextView) findViewById(R.id.storeSearchCancel);
+        searchButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSearch();
+            }
+        });
+        searchCancelButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeSearch();
+            }
+        });
+        searchClearButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (searchInput != null) {
+                    searchInput.setText("");
+                }
+            }
+        });
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                onSearchTextChanged(s == null ? "" : s.toString());
+            }
+        });
+        searchInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                    // 输入即实时检索，这里主要收起键盘
+                    hideKeyboard(v);
+                    return true;
+                }
+                return false;
+            }
+        });
         formatSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
@@ -181,9 +249,10 @@ public class StoreActivity extends Activity {
         findViewById(R.id.storeBack).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!goUp()) {
-                    finish();
+                if (handleBackNav()) {
+                    return;
                 }
+                finish();
             }
         });
         retryButton.setOnClickListener(new View.OnClickListener() {
@@ -198,10 +267,22 @@ public class StoreActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (goUp()) {
+        if (handleBackNav()) {
             return;
         }
         super.onBackPressed();
+    }
+
+    /**
+     * 统一返回逻辑：搜索模式先退出搜索（回到目录浏览），否则返回上一级目录。
+     * 返回 true 表示已消费本次返回（调用方无需再 finish / 交给系统）。
+     */
+    private boolean handleBackNav() {
+        if (searching) {
+            closeSearch();
+            return true;
+        }
+        return goUp();
     }
 
     @Override
@@ -430,6 +511,314 @@ public class StoreActivity extends Activity {
         return ModelScopeStore.localFileFor(new File(getCacheDir(), "store"), repoPath);
     }
 
+    // ------------------------------------------------------------ 搜索（按文件 / 文件夹名称检索仓库）
+
+    /** 点「搜索」：展开搜索栏并获得焦点；此时仍展示当前目录内容，输入关键词后切换为搜索结果。 */
+    private void openSearch() {
+        if (items.isEmpty() || rootNode == null) {
+            return;
+        }
+        searching = true;
+        searchQuery = "";
+        searchBar.setVisibility(View.VISIBLE);
+        searchButton.setVisibility(View.GONE);
+        searchClearButton.setVisibility(View.GONE);
+        searchInput.setText("");
+        searchInput.requestFocus();
+        searchInput.post(new Runnable() {
+            @Override
+            public void run() {
+                showKeyboard(searchInput);
+            }
+        });
+        render();
+    }
+
+    /** 点「取消」或按返回键：退出搜索，恢复当前目录浏览（currentDir 保持在进入搜索前的位置）。 */
+    private void closeSearch() {
+        if (!searching) {
+            return;
+        }
+        searching = false;
+        searchQuery = "";
+        hideKeyboard(searchInput);
+        searchInput.setText("");
+        searchInput.clearFocus();
+        searchBar.setVisibility(View.GONE);
+        searchButton.setVisibility(View.VISIBLE);
+        searchClearButton.setVisibility(View.GONE);
+        render();
+        if (storeScroll != null) {
+            storeScroll.scrollTo(0, 0);
+        }
+    }
+
+    /** 输入变化：更新查询串与「清除」按钮显隐；搜索模式下实时刷新结果（清空则回到目录浏览）。 */
+    private void onSearchTextChanged(String text) {
+        String q = text == null ? "" : text.trim();
+        searchQuery = q;
+        if (searchClearButton != null) {
+            searchClearButton.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        if (!searching) {
+            return;
+        }
+        render();
+    }
+
+    /** 搜索结果视图：匹配的文件夹（可点进）+ 匹配的模型（可点看详情/下载/导入）；尊重当前格式筛选。 */
+    private void renderSearch() {
+        if (filterBox != null) {
+            filterBox.setVisibility(View.VISIBLE);
+        }
+        if (pathBar != null) {
+            pathBar.setVisibility(View.GONE);
+        }
+        final String q = searchQuery;
+        List<DirNode> folders = new ArrayList<DirNode>();
+        collectMatchedFolders(rootNode, q, folders);
+        List<StoreItem> files = new ArrayList<StoreItem>();
+        for (StoreItem item : items) {
+            if (matchesFormat(item) && StoreSearchRules.matchesName(item.fileName, q)) {
+                files.add(item);
+            }
+        }
+        Collections.sort(files, new Comparator<StoreItem>() {
+            @Override
+            public int compare(StoreItem a, StoreItem b) {
+                return a.path.compareTo(b.path);
+            }
+        });
+        statusView.setText(getString(R.string.store_search_summary, q, folders.size(), files.size()));
+        listView.setVisibility(View.VISIBLE);
+        if (folders.isEmpty() && files.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(getString(R.string.store_search_empty, q));
+            empty.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+            empty.setTextSize(13f);
+            empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+            listView.addView(empty);
+            refreshActionButtons();
+            return;
+        }
+        if (!folders.isEmpty()) {
+            addSectionHeader(getString(R.string.store_search_section_folders, folders.size()));
+            for (DirNode dir : folders) {
+                listView.addView(buildSearchFolderRow(dir));
+            }
+        }
+        if (!files.isEmpty()) {
+            addSectionHeader(getString(R.string.store_search_section_models, files.size()));
+            for (StoreItem item : files) {
+                listView.addView(buildSearchItemRow(item));
+            }
+        }
+        refreshActionButtons();
+    }
+
+    /** 深度优先收集名称匹配查询串的文件夹（仍受当前格式筛选约束：目录内有匹配格式的模型才展示）。 */
+    private void collectMatchedFolders(DirNode node, String q, List<DirNode> out) {
+        for (DirNode dir : node.dirs) {
+            if (StoreSearchRules.matchesName(dir.name, q) && dirMatches(dir)) {
+                out.add(dir);
+            }
+            collectMatchedFolders(dir, q, out);
+        }
+    }
+
+    /** 搜索结果里的文件夹行：文件夹名 + 所在路径 + 模型数，点击直接进入该文件夹（并退出搜索）。 */
+    private View buildSearchFolderRow(final DirNode dir) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundResource(R.drawable.bg_row);
+        row.setClickable(true);
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        row.setLayoutParams(lp);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        row.addView(left, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView name = new TextView(this);
+        name.setText(dir.name);
+        name.setTextColor(ThemeKit.color(this, R.attr.yu_text_primary));
+        name.setTextSize(15f);
+        name.setTypeface(null, Typeface.BOLD);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        left.addView(name);
+
+        TextView sub = new TextView(this);
+        sub.setText(getString(R.string.store_search_folder_sub, dir.path, countModels(dir)));
+        sub.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+        sub.setTextSize(11f);
+        sub.setPadding(0, dp(2), 0, 0);
+        left.addView(sub);
+
+        TextView chevron = new TextView(this);
+        chevron.setText(R.string.glyph_chevron_right);
+        chevron.setTextColor(ThemeKit.color(this, R.attr.yu_accent));
+        chevron.setTextSize(20f);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.setMarginStart(dp(8));
+        row.addView(chevron, cp);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                enterFolderFromSearch(dir);
+            }
+        });
+        return row;
+    }
+
+    /** 从搜索结果进入文件夹：退出搜索态并展示该目录内容。 */
+    private void enterFolderFromSearch(DirNode dir) {
+        if (dir == null || rootNode == null) {
+            return;
+        }
+        searching = false;
+        searchQuery = "";
+        hideKeyboard(searchInput);
+        searchInput.setText("");
+        searchInput.clearFocus();
+        searchBar.setVisibility(View.GONE);
+        searchButton.setVisibility(View.VISIBLE);
+        searchClearButton.setVisibility(View.GONE);
+        currentDir = dir;
+        render();
+        if (storeScroll != null) {
+            storeScroll.scrollTo(0, 0);
+        }
+    }
+
+    /** 搜索结果里的模型行：文件名 + 所在位置 + 大小/类别；点击打开信息弹窗（可下载/导入）。 */
+    private View buildSearchItemRow(final StoreItem item) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackgroundResource(R.drawable.bg_card);
+        card.setClickable(true);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardParams.topMargin = dp(8);
+        card.setLayoutParams(cardParams);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        card.addView(left, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView name = new TextView(this);
+        name.setText(item.fileName);
+        name.setTextColor(ThemeKit.color(this, R.attr.yu_text_primary));
+        name.setTextSize(14f);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        left.addView(name);
+
+        TextView loc = new TextView(this);
+        loc.setText(getString(R.string.store_search_item_location, dirPathOf(item)));
+        loc.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+        loc.setTextSize(11f);
+        loc.setPadding(0, dp(2), 0, 0);
+        loc.setMaxLines(1);
+        loc.setEllipsize(TextUtils.TruncateAt.START);
+        left.addView(loc);
+
+        TextView meta = new TextView(this);
+        String labels = item.labelsPath != null
+                ? getString(R.string.store_has_labels, item.labelsFileName)
+                : getString(R.string.store_no_labels);
+        meta.setText(getString(R.string.store_search_item_meta, formatSize(item.size), labels));
+        meta.setTextColor(ThemeKit.color(this, R.attr.yu_text_secondary));
+        meta.setTextSize(11f);
+        meta.setPadding(0, dp(2), 0, 0);
+        left.addView(meta);
+
+        TextView chevron = new TextView(this);
+        chevron.setText(R.string.glyph_chevron_right);
+        chevron.setTextColor(ThemeKit.color(this, R.attr.yu_accent));
+        chevron.setTextSize(20f);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.setMarginStart(dp(8));
+        card.addView(chevron, cp);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSearchItemInfoDialog(item);
+            }
+        });
+        return card;
+    }
+
+    /** 模型所在目录路径（根目录显示「根目录」）。 */
+    private String dirPathOf(StoreItem item) {
+        int slash = item.path.lastIndexOf('/');
+        if (slash <= 0) {
+            return getString(R.string.store_dir_root);
+        }
+        return item.path.substring(0, slash);
+    }
+
+    /** 「查看文件」：展示所在位置、分类/格式/大小、类别文件；可直接下载（或已下载时走导入）。 */
+    private void showSearchItemInfoDialog(final StoreItem item) {
+        if (isFinishing() || item == null) {
+            return;
+        }
+        String fmt = formatOf(item.fileName);
+        String labels = item.labelsPath != null
+                ? getString(R.string.store_has_labels, item.labelsFileName)
+                : getString(R.string.store_no_labels);
+        String msg = getString(R.string.store_search_item_location, dirPathOf(item))
+                + "\n" + getString(R.string.store_detail_meta, item.category,
+                fmt == null ? getString(R.string.store_detail_format_unknown) : fmt,
+                formatSize(item.size))
+                + "\n" + labels;
+        final boolean downloaded = item.state == STATE_DOWNLOADED;
+        new AlertDialog.Builder(this)
+                .setTitle(item.fileName)
+                .setMessage(msg)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(downloaded ? R.string.store_import : R.string.store_download,
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                onItemAction(item);
+                            }
+                        })
+                .show();
+    }
+
+    private void showKeyboard(View v) {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void hideKeyboard(View v) {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && v != null) {
+                imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     // ------------------------------------------------------------ 渲染
 
     // ------------------------------------------------------------ 渲染（按当前目录层级展示）
@@ -483,6 +872,10 @@ public class StoreActivity extends Activity {
             }
             statusView.setText(getString(R.string.store_empty));
             listView.setVisibility(View.GONE);
+            return;
+        }
+        if (searching && StoreSearchRules.isActiveQuery(searchQuery)) {
+            renderSearch();
             return;
         }
         if (currentDir == null) {

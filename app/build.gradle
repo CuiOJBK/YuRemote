@@ -10,8 +10,8 @@ android {
         applicationId "com.yu.remote"
         minSdk 21
         targetSdk 34
-        versionCode 316
-        versionName "3.0.16"
+        versionCode 317
+        versionName "3.0.17"
     }
 
     buildTypes {

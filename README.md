@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `3.0.16`（versionCode 316） |
+| 当前版本 | `3.0.17`（versionCode 317） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YUv2 Hub.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a）；成品 APK 随版本发布在 GitHub Releases（附件，`YUv2Hub-vX.Y.Z.apk`，无空格） |
@@ -82,7 +82,7 @@ adb install -r "build/YUv2 Hub.apk"
 ```
 
 - 查看安装/更新数量（匿名统计，Cloudflare Worker）：双击 `scripts\query_stats.bat`，或 `python scripts/telemetry_stats.py`（脚本读仓库外 `../keys/` 的地址与查询 token；口径见 DELIVERY §21）
-- 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.16：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.16/YUv2Hub-v3.0.16.apk`；魔搭国内镜像 `https://modelscope.cn/models/C995411602/YuRemote-update`；仓库已开启 immutable releases，tag 与附件发布后不可改）
+- 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.17：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.17/YUv2Hub-v3.0.17.apk`；魔搭国内镜像 `https://modelscope.cn/models/C995411602/YuRemote-update`；仓库已开启 immutable releases，tag 与附件发布后不可改）
 - 发布：`bash scripts/release.sh --write-update` 生成 `update.json` → 提交推送 → `bash scripts/release.sh`（draft → 上传 → 校验 digest → publish，仓库已开启 immutable releases）
 - 清理调试/测试版本：`python scripts/cleanup_releases.py --prerelease yes --dry-run`（先列待删清单与数量并确认；保护 latest、正式版与不匹配版本，详见 DELIVERY §16）
 - 需要不含 GeckoView 的瘦包时：`NO_GECKO=1 bash scripts/build_apk.sh`
@@ -105,7 +105,7 @@ adb install -r "build/YUv2 Hub.apk"
 - **扫描页**：显示本机 IP / 网段 / 网关，可设端口（默认 8080）、超时（默认 300 ms）、CIDR（「识别网段」自动生成），支持「仅显示开放」过滤。
 - **Wi-Fi 配置**：操作设备端网络（扫描 / 连接 / AP 热点 / 恢复默认 / 客户端模式）；手机热点引导中提示的热点名与密码是默认值 `YUAI / 12345678`。
 - **局域网黑名单**：仅支持单个 IPv4（不能填网段）；拉黑 / 清除均需确认；设备端缺少 iptables 时规则会被保存但不会实际拦截，界面会提示。
-- **模型仓库**：进入前先 `GET /api/state` 校验后台连接；目录按仓库实际文件夹层级浏览（根层级仅文件夹入口，进入文件夹后再展示其中模型，标题栏返回键 / 系统返回键 / 页内「‹ 返回上一级」均可退回上级）；格式筛选为「全部 / ONNX / RKNN / HEF / ENGINE」，未知格式仅在「全部」中兜底展示；同一时间只允许一个下载；点「下载」弹出模型详情弹窗显示进度与「导入」按钮（未完成灰色禁用，完成变蓝可点）；导入成功后自动删除本地已下载文件（失败保留可重试）；打开 APP / 进入仓库时清理 `cache/store` 中遗留下载文件。
+- **模型仓库**：进入前先 `GET /api/state` 校验后台连接；页面右上角「搜索」可按文件 / 文件夹名称检索整个仓库（实时出结果：匹配的文件夹可点进、匹配的模型可点开看详情并下载/导入，受当前格式筛选约束；支持清除、取消、返回键退出与无结果提示）；目录按仓库实际文件夹层级浏览（根层级仅文件夹入口，进入文件夹后再展示其中模型，标题栏返回键 / 系统返回键 / 页内「‹ 返回上一级」均可退回上级）；格式筛选为「全部 / ONNX / RKNN / HEF / ENGINE」，未知格式仅在「全部」中兜底展示；同一时间只允许一个下载；点「下载」弹出模型详情弹窗显示进度与「导入」按钮（未完成灰色禁用，完成变蓝可点）；导入成功后自动删除本地已下载文件（失败保留可重试）；打开 APP / 进入仓库时清理 `cache/store` 中遗留下载文件。
 - **魔搭上传设置**：仓库 ID 与访问令牌保存在 `Download/YUv2资产包/yu_asset_upload_config.json`（明文、不加密）；关闭「记住」时令牌只保留在本次进程内、不写文件；上传只允许私有仓库，目标路径为仓库根目录下的 `<文件名>.assets`（不获取设备码、不创建设备码目录），只新增不改动仓库其他文件。该配置同时用于「从仓库下载资产包」（列出 / 下载私有仓库中的 `.assets`，仓库需为本人账号下有权访问的仓库）。设置页还提供「查看上传配置教程（图文步骤）」入口：按实际操作顺序讲解「魔搭仓库 ID」与「访问令牌」在魔搭网页的获取入口、复制与填写方法、所需权限与注意事项，并附 3 张带标注的网页截图（令牌区域已打码）。
 - **主题**：标题栏切换后写入 `yu_remote / ui_theme`，默认深色。
 

@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.16</string>
+    <string name="app_version">v3.0.17</string>
     <string name="update_dialog_title">正在更新</string>
     <string name="update_dialog_name">应用更新</string>
     <string name="update_status_prepare">准备下载…</string>
@@ -249,6 +249,18 @@
     <string name="store_section_folders">文件夹</string>
     <string name="store_section_models">模型</string>
     <string name="store_folder_model_count">%1$d 个模型</string>
+    <!-- 模型仓库搜索（3.0.17） -->
+    <string name="store_search">搜索</string>
+    <string name="store_search_hint">搜索文件或文件夹名称</string>
+    <string name="store_search_clear">清除</string>
+    <string name="store_search_cancel">取消</string>
+    <string name="store_search_summary">搜索「%1$s」：%2$d 个文件夹 · %3$d 个模型</string>
+    <string name="store_search_empty">未找到与「%1$s」匹配的文件或文件夹</string>
+    <string name="store_search_section_folders">匹配的文件夹（%1$d）</string>
+    <string name="store_search_section_models">匹配的模型（%1$d）</string>
+    <string name="store_search_folder_sub">路径：%1$s · %2$d 个模型</string>
+    <string name="store_search_item_location">位置：%1$s</string>
+    <string name="store_search_item_meta">%1$s · %2$s</string>
     <!-- 资产包上传到魔搭仓库（方案 A） -->
     <string name="title_bundle_upload_config">魔搭上传设置</string>
     <string name="bundle_upload_repo_label">魔搭仓库 ID</string>

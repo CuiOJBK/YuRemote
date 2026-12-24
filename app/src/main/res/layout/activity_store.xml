@@ -30,13 +30,81 @@
                 android:textSize="26sp" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
+                android:layout_weight="1"
                 android:text="@string/title_model_store"
                 android:textColor="?attr/yu_text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/storeSearchButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/store_search"
+                android:textColor="?attr/yu_accent"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- 搜索栏：点「搜索」展开；按文件 / 文件夹名称检索整个仓库 -->
+        <LinearLayout
+            android:id="@+id/storeSearchBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <EditText
+                android:id="@+id/storeSearchInput"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input"
+                android:hint="@string/store_search_hint"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:textColor="?attr/yu_text_primary"
+                android:textColorHint="?attr/yu_text_hint"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/storeSearchClear"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/store_search_clear"
+                android:textColor="?attr/yu_text_secondary"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/storeSearchCancel"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/store_search_cancel"
+                android:textColor="?attr/yu_accent"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView

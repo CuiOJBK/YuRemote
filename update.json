@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 316,
-  "versionName": "3.0.16",
-  "tag": "v3.0.16",
+  "versionCode": 317,
+  "versionName": "3.0.17",
+  "tag": "v3.0.17",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-23T15:03:04Z",
+  "publishedAt": "2026-12-24T15:39:48Z",
   "changelog": [
-    "新增安装/更新匿名回执（Cloudflare Worker 计数）：每台设备每个版本上报一次随机安装 ID + 版本号，用于统计多少设备安装/更新到哪个版本",
-    "安装 ID 首次启动随机生成并仅保存在本机，不上报 IP/机型/账号，失败静默不影响使用",
-    "自动更新清单与魔搭镜像随本次发布刷新"
+    "模型仓库新增搜索：点右上角「搜索」按文件/文件夹名称实时检索整个仓库，结果分「匹配的文件夹」「匹配的模型」两段展示（含路径与大小）",
+    "匹配文件夹点击直接进入；匹配模型点击查看位置/格式/大小并可下载或导入；支持清除、取消、返回键退出与无结果提示，仍受格式筛选约束",
+    "新增搜索纯规则 StoreSearchRules 与 20 项回归测试；自动更新清单与魔搭镜像随本次发布刷新"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.16.apk",
-    "size": 95722112,
-    "sha256": "07333a6776f867e1996ec56d85bf7eafedc691cbfed470d19caf032f7d1a0dac",
+    "name": "YUv2Hub-v3.0.17.apk",
+    "size": 95730304,
+    "sha256": "bac229a9e2c787c108bd4607a066f168257df9a3fc5bc04a13819ed3937115d3",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.16.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.16/YUv2Hub-v3.0.16.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.17.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.17/YUv2Hub-v3.0.17.apk"
     ]
   }
 }
