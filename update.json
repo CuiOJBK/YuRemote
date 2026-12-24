@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 318,
-  "versionName": "3.0.18",
-  "tag": "v3.0.18",
+  "versionCode": 319,
+  "versionName": "3.0.19",
+  "tag": "v3.0.19",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-24T16:37:27Z",
+  "publishedAt": "2026-12-24T17:08:41Z",
   "changelog": [
-    "每天首次打开 APP 自动检查更新：无更新静默不提示；有更新弹「更新 / 取消」提示，取消后按设备本地日期当天不再提示、次日恢复",
-    "检查失败或网络异常静默忽略、不记日期可重试，不影响 APP 正常使用；「更新」直接进入既有下载/校验/安装流程",
-    "新增本地日期闸门纯规则 localDateKey / shouldRunDailyCheck 与 11 项回归测试；自动更新清单与魔搭镜像随本次发布刷新"
+    "魔搭上传设置首次打开自动导入：若资产包下载目录存在含仓库 ID 与访问令牌的 .json（字段兼容 repo_id/repoId/repo 与 access_token/accessToken/token），自动读取保存并回填输入框并提示来源文件；之后打开不再重复覆盖用户已填写的配置",
+    "配置教程中的魔搭社区网址改为蓝色可点击链接，点击用系统默认浏览器打开（文案与链接地址不变）",
+    "新增 extractConfigFromJson 纯规则与 12 项回归测试；自动更新清单与魔搭镜像随本次发布刷新"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.18.apk",
-    "size": 95730304,
-    "sha256": "4a1d24ba57e20442f35a901109520bd67abae58cc5782f66a518e4fc8a582eee",
+    "name": "YUv2Hub-v3.0.19.apk",
+    "size": 95734400,
+    "sha256": "4f8f2fb5b65872bf603f26d6c82cf9aff63490fd3446d57fdcfd318939a1ddbd",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.18.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.18/YUv2Hub-v3.0.18.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.19.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.19/YUv2Hub-v3.0.19.apk"
     ]
   }
 }

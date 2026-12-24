@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.18</string>
+    <string name="app_version">v3.0.19</string>
     <string name="update_dialog_title">正在更新</string>
     <string name="update_dialog_name">应用更新</string>
     <string name="update_status_prepare">准备下载…</string>
@@ -350,6 +350,8 @@
     <string name="title_upload_guide">上传配置教程</string>
     <string name="guide_back">‹</string>
     <string name="upload_guide_entry">查看上传配置教程（图文步骤）</string>
+    <string name="upload_config_imported">已从 %1$s 自动导入上传配置</string>
+    <string name="guide_open_link_failed">没有可打开链接的浏览器</string>
     <string name="guide_intro">照着下面 5 步操作即可完成配置，全程约 3 分钟。要点：仓库必须是「非公开」的私有仓库，访问令牌必须选「写权限令牌」。访问令牌等同账号密码，不要发给他人或截图分享（本教程截图中的令牌区域已打码）。</string>
     <string name="guide_step1_title">第 1 步 · 登录魔搭社区</string>
     <string name="guide_step1_body">1. 用手机或电脑浏览器打开魔搭社区：https://www.modelscope.cn

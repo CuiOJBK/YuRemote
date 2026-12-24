@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.18`，`versionCode = 318` |
+| 版本 | `versionName = 3.0.19`，`versionCode = 319` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -972,4 +972,19 @@ adb shell settings put global package_verifier_enable 1
   4. 点「更新」→ 约 3 秒内完成下载/校验并进系统安装器「YUv2 Hub 版本 3.0.18 | 95.73MB」→ 点「安装」→ 升级成功（versionCode=318 / 3.0.18）；
   5. 3.0.18 再启动：线上已是最新 → 静默无弹窗（标题「v3.0.18 · 点按检查更新」）。
   logcat 无 FATAL。检查失败/网络异常静默由代码路径（onError 只清标志、不提示不记日期）与纯规则测试覆盖，未单独断网真机复测。
+
+## 25. v3.0.19 / 319：魔搭上传设置首次打开自动导入目录 .json 配置 + 教程网址可点击（2026-12-25）
+
+- 自动导入（需求 1）：
+  - `BundleUploadRules.extractConfigFromJson(jsonText)`（纯规则，新增 12 项断言，`BundleUploadRulesTest` 共 61 项 PASS）：从任意 JSON 提取上传配置——仓库 ID 兼容 `repo_id / repoId / repo / repository`，访问令牌兼容 `access_token / accessToken / token`；两者为非空字符串且仓库 ID 符合 `owner/repo` 才有效，否则返回 null（字段不完整 / 非法 JSON / 数值型令牌等）。
+  - `BundleUploadConfig` 新增：`isAutoImportDone / markAutoImportDone`（SharedPreferences `yu_remote / upload_config_auto_import_done`，只检查一次）；`autoImportFromDir(context)` 扫描 `Download/YUv2资产包/` 下 `%.json`（Android 10+ 走 MediaStore Downloads 查询；低版本走公共目录 File 列表），跳过标准配置文件名 `yu_asset_upload_config*.json`，按文件名排序取第一个有效文件 → `save()` 为标准配置并返回其展示文件名；无有效文件 / 不可读 / 异常 → 返回 null。
+  - `BundleUploadConfigActivity.onCreate`：若尚未做过自动导入检查：本地配置为空时调用 `autoImportFromDir()`，成功则重新 `load()` 回填输入框并 toast「已从 <文件名> 自动导入上传配置」；无论是否导入成功都 `markAutoImportDone()`，之后打开页面只用已保存的标准配置，不再自动覆盖用户填写的内容（本地已有配置时也直接标记，不扫描）。
+  - 新文案 `upload_config_imported`。
+- 教程链接（需求 2）：`UploadGuideActivity` 新增 `linkifyGuideUrls / applyUrlSpans / openWithBrowser`——遍历页面内 TextView，用正则 `https?://[^\s，。；、）)]+` 找到魔搭社区网址（`https://www.modelscope.cn`、`.../my/settings/token`、`.../models/用户名/仓库名` 等 3 处），加 `ClickableSpan`：颜色为主题蓝 `?attr/yu_action_blue`（深色 #2F6BF0 / 浅色 #2563EB）、带下划线，`LinkMovementMethod` 点击；点击 `Intent.ACTION_VIEW` + `CATEGORY_BROWSABLE` 交给系统默认浏览器打开，无浏览器则 toast「没有可打开链接的浏览器」。只加样式不改教程文案与链接地址（`getText().toString()` 与原字符串一致）。新文案 `guide_open_link_failed`。
+- 版本：3.0.19 / 319、`app_version=v3.0.19`、README/DELIVERY 同步；`update.json` 重新生成走 `release.sh` 发布。
+- 真机验证（NX629J Android 11，3.0.19-319）：
+  1. 首次打开自动导入：先在 3.0.18 上保存一份配置（MediaStore 生成 app 所有的 `yu_asset_upload_config (1).json`，含 repo + 测试令牌），用 shell 改名为普通名 `repo_settings.json` → 覆盖升级到 3.0.19（保留数据、无自动导入标记）→ 首次进入「魔搭上传设置」：仓库 ID 回填 `C995411602/yu_asset_bundles`、令牌框回填 34 位（来自该 json）、状态「当前配置：C995411602/yu_asset_bundles」，底部 toast「已从 repo_settings.json 自动导入上传配置」（截图确认）；同时 APP 自动写出标准配置文件（新 `yu_asset_upload_config (1).json`，owner=com.yu.remote）。
+  2. 目录无有效 json 时保持默认：3.0.19 清数据后首次进入配置页 → 两个输入框显示 hint、状态「当前未配置上传仓库与访问令牌」。
+  3. 不再覆盖用户配置：把仓库 ID 改为 `C995411602/edited_after_import` 保存 → 返回再进入 → 仍为该新值（未被 `repo_settings.json` 原值覆盖）；之后改回 `C995411602/yu_asset_bundles` 并恢复真实令牌（39 位）保存，重进显示 39 位掩码与正确仓库；删除测试用的 `repo_settings.json` 与残留 owner=NULL 旧配置，目录只剩 app 所有的标准配置。
+  4. 教程链接：进入「查看上传配置教程」→ 第 1、2 步正文里的 `https://www.modelscope.cn`、`https://www.modelscope.cn/my/settings/token` 显示为蓝色带下划线（文案与地址不变，截图确认）→ 点第 2 步的网址 → 前台切到系统浏览器 `cn.nubia.browser`（地址栏显示 ModelScope），返回键回到教程页。
 

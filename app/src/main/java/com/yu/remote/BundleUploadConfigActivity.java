@@ -73,10 +73,27 @@ public class BundleUploadConfigActivity extends Activity {
         });
 
         BundleUploadConfig.Config cfg = BundleUploadConfig.load(this);
+        boolean imported = false;
+        String importedFrom = null;
+        if (!BundleUploadConfig.isAutoImportDone(this)) {
+            // 首次打开：本地还没有已保存的配置时，尝试从 Download/YUv2资产包/ 里含仓库 ID 与访问令牌的 .json 自动导入
+            if (TextUtils.isEmpty(cfg.repoId) || TextUtils.isEmpty(cfg.token)) {
+                importedFrom = BundleUploadConfig.autoImportFromDir(this);
+                if (importedFrom != null) {
+                    cfg = BundleUploadConfig.load(this);
+                    imported = true;
+                }
+            }
+            // 只检查一次：之后打开不再自动导入，避免覆盖用户已填写的配置
+            BundleUploadConfig.markAutoImportDone(this);
+        }
         repoInput.setText(cfg.repoId);
         tokenInput.setText(cfg.token);
         rememberSwitch.setChecked(cfg.remember);
         updateStatus();
+        if (imported) {
+            toast(getString(R.string.upload_config_imported, importedFrom));
+        }
     }
 
     private void updateStatus() {

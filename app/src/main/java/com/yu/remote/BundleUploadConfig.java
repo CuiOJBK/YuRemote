@@ -2,6 +2,7 @@ package com.yu.remote;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 资产包上传配置（方案 A，M1）：仓库 ID / 访问令牌 / 记住开关。
@@ -39,6 +41,8 @@ final class BundleUploadConfig {
 
     static final String FILE_NAME = "yu_asset_upload_config.json";
     static final String FOLDER = ExportTarget.FOLDER; // "YUv2资产包"
+    private static final String PREFS = "yu_remote";
+    private static final String KEY_AUTO_IMPORT_DONE = "upload_config_auto_import_done";
 
     /** 未开启「记住」时，令牌仅在进程内存中保留，不写文件。 */
     private static volatile String sessionToken = "";
@@ -92,6 +96,132 @@ final class BundleUploadConfig {
     static void clear(Context context) {
         sessionToken = "";
         deleteFile(context);
+    }
+
+    // ------------------------------------------------------------ 首次打开自动导入目录内的 .json 配置
+
+    /** 是否已经做过「首次打开自动导入」检查（只做一次：之后不再自动扫描/覆盖用户已填写的配置）。 */
+    static boolean isAutoImportDone(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_IMPORT_DONE, false);
+    }
+
+    static void markAutoImportDone(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_AUTO_IMPORT_DONE, true).apply();
+    }
+
+    /**
+     * 在资产包下载目录 Download/YUv2资产包/ 里寻找「包含仓库 ID 与访问令牌」的 .json 文件（跳过标准配置文件名），
+     * 找到第一个有效文件即保存为上传配置并返回其展示文件名；不存在 / 字段不完整返回 null（调用方保持默认）。
+     * 任意异常静默按“未找到”处理。
+     */
+    static String autoImportFromDir(Context context) {
+        Context app = context.getApplicationContext();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return autoImportFromMediaStore(app);
+            }
+            return autoImportFromLegacyDir(context);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String autoImportFromMediaStore(Context app) {
+        String[] projection = new String[]{MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME};
+        String selection = MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND "
+                + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+        String[] args = new String[]{relativePath() + "%", "%.json"};
+        List<Row> candidates = new ArrayList<Row>();
+        try (Cursor cursor = app.getContentResolver().query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
+            while (cursor != null && cursor.moveToNext()) {
+                String name = cursor.getString(1);
+                if (name == null || !name.toLowerCase(Locale.US).endsWith(".json")) {
+                    continue;
+                }
+                if (BundleUploadRules.isConfigFileName(name)) {
+                    continue; // 标准配置文件本身（已由 load() 单独读取）
+                }
+                candidates.add(new Row(cursor.getLong(0), name, 0));
+            }
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+        Collections.sort(candidates, new Comparator<Row>() {
+            @Override
+            public int compare(Row a, Row b) {
+                return a.name.compareTo(b.name);
+            }
+        });
+        for (Row row : candidates) {
+            String text;
+            try (InputStream in = app.getContentResolver().openInputStream(uriOf(row.id))) {
+                text = readAll(in);
+            } catch (Exception ignored) {
+                continue; // 该文件不可读（如其它应用创建的）：跳过试下一个
+            }
+            BundleUploadRules.ConfigData d = BundleUploadRules.extractConfigFromJson(text);
+            if (d == null) {
+                continue; // 字段不完整 / 不含仓库 ID 与访问令牌
+            }
+            try {
+                save(app, d.repoId, d.token, true);
+                return row.name;
+            } catch (Exception ignored) {
+                continue;
+            }
+        }
+        return null;
+    }
+
+    private static String autoImportFromLegacyDir(Context context) {
+        File dir = new File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), FOLDER);
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return null;
+        }
+        List<File> candidates = new ArrayList<File>();
+        for (File f : files) {
+            if (f == null || !f.isFile()) {
+                continue;
+            }
+            String name = f.getName();
+            if (!name.toLowerCase(Locale.US).endsWith(".json")) {
+                continue;
+            }
+            if (BundleUploadRules.isConfigFileName(name)) {
+                continue;
+            }
+            candidates.add(f);
+        }
+        Collections.sort(candidates, new Comparator<File>() {
+            @Override
+            public int compare(File a, File b) {
+                return a.getName().compareTo(b.getName());
+            }
+        });
+        for (File f : candidates) {
+            String text;
+            try (InputStream in = new FileInputStream(f)) {
+                text = readAll(in);
+            } catch (Exception ignored) {
+                continue;
+            }
+            BundleUploadRules.ConfigData d = BundleUploadRules.extractConfigFromJson(text);
+            if (d == null) {
+                continue;
+            }
+            try {
+                save(context, d.repoId, d.token, true);
+                return f.getName();
+            } catch (Exception ignored) {
+                continue;
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------ 存储（Android 10+ MediaStore / 低版本公共下载目录）

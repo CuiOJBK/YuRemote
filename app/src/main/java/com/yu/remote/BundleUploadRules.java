@@ -209,6 +209,49 @@ final class BundleUploadRules {
         }
     }
 
+    /**
+     * 从任意 JSON 文本中提取上传配置（首次打开上传设置时扫描目录内 .json 用）：
+     * 仓库 ID 兼容字段 repo_id / repoId / repo / repository，访问令牌兼容 access_token / accessToken / token；
+     * 两者均为非空字符串且仓库 ID 符合 owner/repo 格式才算有效，否则返回 null（字段不完整 / 非法 JSON 等）。
+     */
+    static ConfigData extractConfigFromJson(String jsonText) {
+        if (jsonText == null || jsonText.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            JSONObject o = new JSONObject(jsonText.trim());
+            String repo = firstNonEmptyString(o, "repo_id", "repoId", "repo", "repository");
+            String token = firstNonEmptyString(o, "access_token", "accessToken", "token");
+            if (repo == null || token == null) {
+                return null;
+            }
+            repo = repo.trim();
+            token = token.trim();
+            if (repo.isEmpty() || token.isEmpty() || parseRepoId(repo) == null) {
+                return null;
+            }
+            return new ConfigData(repo, token, true);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String firstNonEmptyString(JSONObject o, String... keys) {
+        for (String k : keys) {
+            if (!o.has(k)) {
+                continue;
+            }
+            Object v = o.opt(k);
+            if (v instanceof String) {
+                String s = ((String) v).trim();
+                if (!s.isEmpty()) {
+                    return s;
+                }
+            }
+        }
+        return null;
+    }
+
     /** 目标路径合法性：仓库根目录下的单个文件名（不含 /、\、..，且以 .assets 结尾）。 */
     static boolean isValidTargetPath(String path) {
         if (path == null || path.isEmpty() || path.trim().isEmpty()) {

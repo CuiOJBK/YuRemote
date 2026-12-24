@@ -79,6 +79,28 @@ public class BundleUploadRulesTest {
         check("重命名含 .. 拒绝", BundleUploadRules.validateTargetFileName("../a.assets") != null);
         check("重命名空拒绝", BundleUploadRules.validateTargetFileName("  ") != null);
 
+        // ---- 从任意 .json 提取上传配置（首次打开自动导入用）
+        BundleUploadRules.ConfigData c1 = BundleUploadRules.extractConfigFromJson(
+                "{\"repo_id\":\"C995411602/yu_asset_bundles\",\"access_token\":\"ms-abc\",\"remember\":true}");
+        check("标准格式提取 repo", c1 != null && "C995411602/yu_asset_bundles".equals(c1.repoId));
+        check("标准格式提取 token", c1 != null && "ms-abc".equals(c1.token));
+        BundleUploadRules.ConfigData c2 = BundleUploadRules.extractConfigFromJson(
+                "{\"repoId\":\"a/b\",\"accessToken\":\"tk\"}");
+        check("驼峰字段 repoId/accessToken", c2 != null && "a/b".equals(c2.repoId) && "tk".equals(c2.token));
+        BundleUploadRules.ConfigData c3 = BundleUploadRules.extractConfigFromJson(
+                "{\"repo\":\"owner/repo\",\"token\":\"ms-x\"}");
+        check("短字段 repo/token", c3 != null && "owner/repo".equals(c3.repoId) && "ms-x".equals(c3.token));
+        BundleUploadRules.ConfigData c4 = BundleUploadRules.extractConfigFromJson(
+                "{\"repository\":\" owner/repo \",\"access_token\":\" ms-y \"}");
+        check("repository 字段 + 去空白", c4 != null && "owner/repo".equals(c4.repoId) && "ms-y".equals(c4.token));
+        check("缺 token → null", BundleUploadRules.extractConfigFromJson("{\"repo_id\":\"a/b\"}") == null);
+        check("缺 repo → null", BundleUploadRules.extractConfigFromJson("{\"access_token\":\"ms-x\"}") == null);
+        check("repo 格式非法 → null", BundleUploadRules.extractConfigFromJson("{\"repo_id\":\"not-a-repo\",\"access_token\":\"ms-x\"}") == null);
+        check("空字符串字段 → null", BundleUploadRules.extractConfigFromJson("{\"repo_id\":\"  \",\"access_token\":\"ms-x\"}") == null);
+        check("数值型 token → null", BundleUploadRules.extractConfigFromJson("{\"repo_id\":\"a/b\",\"token\":123}") == null);
+        check("非法 JSON → null", BundleUploadRules.extractConfigFromJson("not json") == null);
+        check("空文本 → null", BundleUploadRules.extractConfigFromJson("   ") == null && BundleUploadRules.extractConfigFromJson(null) == null);
+
         // ---- 上传配置文件名判定（固定名 / MediaStore 自动改名副本）
         check("配置固定名识别", BundleUploadRules.isConfigFileName("yu_asset_upload_config.json"));
         check("配置 (1) 副本识别", BundleUploadRules.isConfigFileName("yu_asset_upload_config (1).json"));

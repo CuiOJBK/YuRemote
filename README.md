@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `3.0.18`（versionCode 318） |
+| 当前版本 | `3.0.19`（versionCode 319） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/YUv2 Hub.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a）；成品 APK 随版本发布在 GitHub Releases（附件，`YUv2Hub-vX.Y.Z.apk`，无空格） |
@@ -82,7 +82,7 @@ adb install -r "build/YUv2 Hub.apk"
 ```
 
 - 查看安装/更新数量（匿名统计，Cloudflare Worker）：双击 `scripts\query_stats.bat`，或 `python scripts/telemetry_stats.py`（脚本读仓库外 `../keys/` 的地址与查询 token；口径见 DELIVERY §21）
-- 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.18：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.18/YUv2Hub-v3.0.18.apk`；魔搭国内镜像 `https://modelscope.cn/models/C995411602/YuRemote-update`；仓库已开启 immutable releases，tag 与附件发布后不可改）
+- 成品 APK 以 GitHub Releases 附件形式发布：`https://github.com/CuiOJBK/YuRemote/releases`（当前版本 v3.0.19：`https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.19/YUv2Hub-v3.0.19.apk`；魔搭国内镜像 `https://modelscope.cn/models/C995411602/YuRemote-update`；仓库已开启 immutable releases，tag 与附件发布后不可改）
 - 发布：`bash scripts/release.sh --write-update` 生成 `update.json` → 提交推送 → `bash scripts/release.sh`（draft → 上传 → 校验 digest → publish，仓库已开启 immutable releases）
 - 清理调试/测试版本：`python scripts/cleanup_releases.py --prerelease yes --dry-run`（先列待删清单与数量并确认；保护 latest、正式版与不匹配版本，详见 DELIVERY §16）
 - 需要不含 GeckoView 的瘦包时：`NO_GECKO=1 bash scripts/build_apk.sh`
