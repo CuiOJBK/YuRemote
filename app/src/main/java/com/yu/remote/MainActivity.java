@@ -45,6 +45,7 @@ import java.util.Date;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -312,6 +313,8 @@ public class MainActivity extends Activity {
         });
         // 自动更新状态回调：下载/校验/安装进度与结果
         UpdateManager.setListener(updateListener);
+        // 每天首次打开 APP 自动检查一次更新：无更新/失败静默；有更新弹「更新 / 取消」，取消后当天不再提示
+        maybeDailyUpdateCheck();
         deviceEntryButton = findViewById(R.id.deviceEntryButton);
         deviceEntryButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -2268,6 +2271,103 @@ public class MainActivity extends Activity {
             handleUpdateState(state, progress, detail);
         }
     };
+
+    // ------------------------------------------------------------ 每天首次打开自动检查更新（本地日期）
+
+    /** 上次「已处理」的本地日期（yyyy-MM-dd）：当天已检查无更新，或当天已展示过更新提示。 */
+    private static final String KEY_UPDATE_DAILY_DATE = "update_daily_date";
+    /** 每日自动检查进行中标志（与手动点版本号的 updateChecking 分开）。 */
+    private boolean dailyChecking;
+
+    /**
+     * 每天首次打开 APP 自动检查一次更新（以设备本地日期为准）：
+     * - 无更新：静默，不显示任何提示，并记下今天已检查（次日再查）；
+     * - 检查失败 / 网络异常：静默忽略，不弹提示、不影响使用，也不记日期（当天再次打开可重试）；
+     * - 有更新：弹更新提示（「更新」/「取消」）；展示时即记下今天日期 —— 取消（或关掉弹窗）后当天不再提示，
+     *   次日首次打开恢复检查与提示；点「更新」进入既有下载/校验/安装流程（UpdateManager.start）。
+     */
+    private void maybeDailyUpdateCheck() {
+        if (dailyChecking || updateChecking || isFinishing()) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final String today = UpdateRules.localDateKey(System.currentTimeMillis(), TimeZone.getDefault());
+        if (!UpdateRules.shouldRunDailyCheck(prefs.getString(KEY_UPDATE_DAILY_DATE, ""), today)) {
+            return;
+        }
+        dailyChecking = true;
+        UpdateChecker.fetch(this, new UpdateChecker.Callback() {
+            @Override
+            public void onResult(final UpdateRules.Manifest manifest, String sourceUrl) {
+                dailyChecking = false;
+                if (isFinishing() || isDestroyed() || manifest == null || updateChecking) {
+                    return; // 用户正在手动检查时会弹手动结果弹窗，不再重复打扰
+                }
+                int curCode = UpdateChecker.currentVersionCode(MainActivity.this);
+                if (!UpdateRules.isUpdateAvailable(manifest, curCode)) {
+                    markDailyUpdateHandled(today); // 已是最新：静默并记今天已检查
+                    return;
+                }
+                SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+                if (!UpdateRules.shouldRunDailyCheck(p.getString(KEY_UPDATE_DAILY_DATE, ""), today)) {
+                    return; // 期间已处理过（例如手动流程）
+                }
+                markDailyUpdateHandled(today); // 展示提示即记日期：取消/关闭后当天不再提示
+                showDailyUpdatePrompt(manifest);
+            }
+
+            @Override
+            public void onError(String message) {
+                dailyChecking = false; // 失败/网络异常：静默，不记日期，下次打开重试
+            }
+        });
+    }
+
+    private void markDailyUpdateHandled(String dateKey) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_UPDATE_DAILY_DATE, dateKey).apply();
+    }
+
+    /** 每日更新提示弹窗：「更新」→ 既有下载安装流程；「取消」→ 关闭（今日已记录，当天不再提示）。 */
+    private void showDailyUpdatePrompt(final UpdateRules.Manifest m) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        int curCode = UpdateChecker.currentVersionCode(this);
+        String curName = UpdateChecker.currentVersionName(this);
+        if (curName == null || curName.isEmpty()) {
+            curName = "?";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("当前版本：v").append(curName).append("（").append(curCode).append("）\n");
+        sb.append("最新版本：v").append(m.versionName).append("（").append(m.versionCode).append("）\n");
+        if (UpdateRules.isBelowMinSupported(m, curCode)) {
+            sb.append("该版本为必需更新（最低支持 versionCode ")
+                    .append(m.minSupportedVersionCode).append("）\n");
+        } else if (m.mandatory) {
+            sb.append("发布者标记为重要更新\n");
+        }
+        if (!m.changelog.isEmpty()) {
+            sb.append("\n更新内容：\n");
+            for (int i = 0; i < m.changelog.size(); i++) {
+                sb.append("· ").append(m.changelog.get(i)).append("\n");
+            }
+        }
+        sb.append("\n安装包：").append(m.apkName)
+                .append("（").append(UpdateRules.formatSize(m.apkSize)).append("）");
+        new AlertDialog.Builder(this)
+                .setTitle("发现新版本 v" + m.versionName)
+                .setMessage(sb.toString().trim())
+                .setCancelable(true)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("更新", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        UpdateManager.start(MainActivity.this, m);
+                    }
+                })
+                .show();
+    }
 
     /** 点按版本号：拉取 update.json，比较 versionCode 后弹窗展示结果；有新版可直接下载安装。 */
     private void checkForUpdates() {

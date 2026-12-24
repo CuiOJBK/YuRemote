@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.17`，`versionCode = 317` |
+| 版本 | `versionName = 3.0.18`，`versionCode = 318` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -952,4 +952,18 @@ adb shell settings put global package_verifier_enable 1
 - 纯规则：新增 `StoreSearchRules`（`normalizeQuery` 去空白转小写 / `matchesName` 忽略大小写子串 / `isActiveQuery`）+ `verify/src/com/yu/remote/StoreSearchRulesTest.java` 20 项 PASS。
 - 其他：`strings_text.xml` 新增 10 条搜索文案、`app_version=v3.0.17`；`app/build.gradle` 3.0.17/317；`README.md` 模型仓库条目补充搜索说明。
 - 验证：`StoreSearchRulesTest` 20 项 PASS；`build_apk.sh` 通过（正式签名 CN=YuRemote），aapt2 确认 3.0.17 / 317；**真机未执行**（当时 adb 无设备连接）——设备连上后按以下要点手测：点「搜索」展开搜索框 → 输入 `dawan` 应列出匹配模型（带位置/大小）→ 点击弹信息框（取消/下载）→ 输入 `三角洲` 应列出匹配文件夹 → 点击进入该目录并退出搜索 → 输入不存在词显示无结果提示 → 点「清除」回目录浏览 → 「取消」/返回键退出搜索回原目录 → 格式筛选/下载/导入照常。
+
+## 24. v3.0.18 / 318：每天首次打开 APP 自动检查更新（静默 + 「更新 / 取消」提示，2026-12-25）
+
+- 需求：每天首次打开 APP 自动检查一次更新；无更新静默不提示；有更新弹提示（「更新」/「取消」）；「取消」后按设备本地日期当天内不再提示、次日恢复；检查失败/网络异常不影响使用、不提示。
+- 实现：
+  - `UpdateRules`：新增 `localDateKey(epochMillis, TimeZone)`（设备本地日期 `yyyy-MM-dd`，时区敏感）与 `shouldRunDailyCheck(lastHandledDateKey, todayKey)`（同日跳过、跨天/未处理/非法值放行、todayKey 空不放行）——纯规则，`UpdateRulesTest` 新增 11 项断言（含 UTC / Asia-Shanghai / America-New_York 跨日用例），共 94 项 PASS。
+  - `MainActivity`：`onCreate` 末尾（`UpdateManager.setListener` 后）调 `maybeDailyUpdateCheck()`：
+    - SharedPreferences `yu_remote / update_daily_date` 记录「已处理日期」；日期为设备本地日期（`TimeZone.getDefault()`）。
+    - 流程：读日期 → 同日则跳过 → `UpdateChecker.fetch` 静默拉清单（无 toast、无 loading 提示）→ 无更新：记当天日期并静默结束；有更新：记当天日期 + 弹 `showDailyUpdatePrompt`（标题「发现新版本 vX」；正文：当前/最新版本、必需/重要标记、更新内容列表、安装包名与大小；按钮「取消」/「更新」）。
+    - 「更新」→ `UpdateManager.start(this, m)`（既有下载 → 校验 → 授权 → 系统安装确认 → 覆盖安装全链路）；「取消」→ 仅关闭（展示时已记日期 → 当天不再提示）；关闭弹窗（返回/点外部）同样按取消处理。
+    - 检查失败/网络异常：`onError` 只清标志，不弹提示、不写日期（当天再次打开可重试），不影响 APP 正常使用。
+    - 与手动检查互斥：`dailyChecking` 与手动 `updateChecking` 互不重复弹窗；Activity 重建/切前台重复触发时因日期已记而跳过。
+  - 版本：`app/build.gradle` 3.0.18 / 318，`app_version=v3.0.18`，README/DELIVERY 同步；`update.json` 重新生成（3 条 changelog），走 `release.sh` immutable 发布 + 魔搭镜像同步。
+- 真机验证（NX629J Android 11，3.0.18-318）：见下方验证记录（无更新静默 / 有更新弹窗与「取消」当天抑制 / 次日恢复通过改设备日期验证 / 「更新」进入既有更新流程）。
 

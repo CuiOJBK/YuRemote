@@ -273,6 +273,26 @@ final class UpdateRules {
         return expected != null && actual != null && expected.trim().equalsIgnoreCase(actual.trim());
     }
 
+    // ------------------------------------------------------------ 每日首次启动自动检查（本地日期）
+
+    /** 设备本地日期键（yyyy-MM-dd，按给定时区；tz 为 null 用系统默认时区）。 */
+    static String localDateKey(long epochMillis, java.util.TimeZone tz) {
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        fmt.setTimeZone(tz == null ? java.util.TimeZone.getDefault() : tz);
+        return fmt.format(new java.util.Date(epochMillis));
+    }
+
+    /**
+     * 「每天首次打开自动检查更新」的日期闸门：上次已处理日期（当天已检查无更新，或当天已展示过更新提示）
+     * 与今天相同 → 跳过（返回 false）；从未处理 / 跨天 / 非法值 → 应执行（返回 true）。todayKey 为空 → false。
+     */
+    static boolean shouldRunDailyCheck(String lastHandledDateKey, String todayKey) {
+        if (todayKey == null || todayKey.trim().isEmpty()) {
+            return false;
+        }
+        return lastHandledDateKey == null || !todayKey.trim().equals(lastHandledDateKey.trim());
+    }
+
     // ------------------------------------------------------------ 安装/更新匿名回执（最小统计，见 telemetry-worker/）
 
     /**

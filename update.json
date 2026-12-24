@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "versionCode": 317,
-  "versionName": "3.0.17",
-  "tag": "v3.0.17",
+  "versionCode": 318,
+  "versionName": "3.0.18",
+  "tag": "v3.0.18",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-24T15:39:48Z",
+  "publishedAt": "2026-12-24T16:37:27Z",
   "changelog": [
-    "模型仓库新增搜索：点右上角「搜索」按文件/文件夹名称实时检索整个仓库，结果分「匹配的文件夹」「匹配的模型」两段展示（含路径与大小）",
-    "匹配文件夹点击直接进入；匹配模型点击查看位置/格式/大小并可下载或导入；支持清除、取消、返回键退出与无结果提示，仍受格式筛选约束",
-    "新增搜索纯规则 StoreSearchRules 与 20 项回归测试；自动更新清单与魔搭镜像随本次发布刷新"
+    "每天首次打开 APP 自动检查更新：无更新静默不提示；有更新弹「更新 / 取消」提示，取消后按设备本地日期当天不再提示、次日恢复",
+    "检查失败或网络异常静默忽略、不记日期可重试，不影响 APP 正常使用；「更新」直接进入既有下载/校验/安装流程",
+    "新增本地日期闸门纯规则 localDateKey / shouldRunDailyCheck 与 11 项回归测试；自动更新清单与魔搭镜像随本次发布刷新"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.17.apk",
+    "name": "YUv2Hub-v3.0.18.apk",
     "size": 95730304,
-    "sha256": "bac229a9e2c787c108bd4607a066f168257df9a3fc5bc04a13819ed3937115d3",
+    "sha256": "4a1d24ba57e20442f35a901109520bd67abae58cc5782f66a518e4fc8a582eee",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.17.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.17/YUv2Hub-v3.0.17.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.18.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.18/YUv2Hub-v3.0.18.apk"
     ]
   }
 }

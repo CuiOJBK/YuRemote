@@ -222,6 +222,22 @@ public class UpdateRulesTest {
         check("回执载荷只含 id/vc/vn 三个字段", tp.length() == 3);
         JSONObject tp2 = new JSONObject(UpdateRules.buildTelemetryPayload("0123456789abcdef0123456789abcdef", 1, "3.0.<x>16 "));
         check("回执载荷 vn 清洗非法字符", "3.0.x16".equals(tp2.optString("vn")));
+        // ---- 每日首次启动自动检查：本地日期键与时区敏感 + 日期闸门
+        java.util.Calendar cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        cal.clear();
+        cal.set(2026, java.util.Calendar.DECEMBER, 24, 20, 0, 0); // 2026-12-24T20:00:00Z = 北京时间 2026-12-25 04:00
+        long ts = cal.getTimeInMillis();
+        check("localDateKey UTC = 2026-12-24", "2026-12-24".equals(UpdateRules.localDateKey(ts, java.util.TimeZone.getTimeZone("UTC"))));
+        check("localDateKey Asia/Shanghai = 2026-12-25", "2026-12-25".equals(UpdateRules.localDateKey(ts, java.util.TimeZone.getTimeZone("Asia/Shanghai"))));
+        check("localDateKey 纽约 = 2026-12-24", "2026-12-24".equals(UpdateRules.localDateKey(ts, java.util.TimeZone.getTimeZone("America/New_York"))));
+        check("localDateKey null 时区回退默认且非空", !UpdateRules.localDateKey(ts, null).isEmpty());
+        check("从未处理 → 需检查", UpdateRules.shouldRunDailyCheck("", "2026-12-25"));
+        check("null 记录 → 需检查", UpdateRules.shouldRunDailyCheck(null, "2026-12-25"));
+        check("昨天处理过 → 需检查", UpdateRules.shouldRunDailyCheck("2026-12-24", "2026-12-25"));
+        check("今天已处理 → 跳过", !UpdateRules.shouldRunDailyCheck("2026-12-25", "2026-12-25"));
+        check("今天已处理（带空白）→ 跳过", !UpdateRules.shouldRunDailyCheck(" 2026-12-25 ", "2026-12-25"));
+        check("todayKey 空 / null → 不检查", !UpdateRules.shouldRunDailyCheck("2026-12-24", "") && !UpdateRules.shouldRunDailyCheck("2026-12-24", null));
+        check("非法记录值 → 需检查", UpdateRules.shouldRunDailyCheck("garbage", "2026-12-25"));
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         if (failed > 0) {
             System.exit(1);
