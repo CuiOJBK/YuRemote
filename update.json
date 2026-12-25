@@ -1,23 +1,24 @@
 {
   "schema": 1,
-  "versionCode": 319,
-  "versionName": "3.0.19",
-  "tag": "v3.0.19",
+  "versionCode": 321,
+  "versionName": "3.0.21",
+  "tag": "v3.0.21",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-24T17:08:41Z",
+  "publishedAt": "2026-12-25T12:29:06Z",
   "changelog": [
-    "魔搭上传设置首次打开自动导入：若资产包下载目录存在含仓库 ID 与访问令牌的 .json（字段兼容 repo_id/repoId/repo 与 access_token/accessToken/token），自动读取保存并回填输入框并提示来源文件；之后打开不再重复覆盖用户已填写的配置",
-    "配置教程中的魔搭社区网址改为蓝色可点击链接，点击用系统默认浏览器打开（文案与链接地址不变）",
-    "新增 extractConfigFromJson 纯规则与 12 项回归测试；自动更新清单与魔搭镜像随本次发布刷新"
+    "模型仓库下载的模型改为保存到公共目录 Download/YUv2模型/<仓库内目录>/（与 Download/YUv2资产包/ 同级），下载完成后不再删除；只有点「导入」并成功后，才删除本次导入的模型文件（含配对的类别文件）；未导入时持续保留，导入失败保留可重试，清理逻辑不影响资产包或其它已下载模型",
+    "安卓 10+ 改为经 MediaStore 读写公共下载目录（修复导入时按路径直读公共目录报 EACCES），导入改为流式上传（ApiClient.FileSource）",
+    "修复模型仓库常规目录列表点「下载」卡住并退出（空安全包装方法自调用导致 StackOverflowError）；修复搜索结果条目点下载空指针",
+    "新增 ModelStoreFiles 与模型目录相对路径断言（StoreFileRulesTest 32 项全 PASS），商店下载/导入/删除均按单文件处理"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.19.apk",
+    "name": "YUv2Hub-v3.0.21.apk",
     "size": 95734400,
-    "sha256": "4f8f2fb5b65872bf603f26d6c82cf9aff63490fd3446d57fdcfd318939a1ddbd",
+    "sha256": "95e33c125f27bb1ae31569c8c5cc548559c50d031a7ea82b6ba613ef26124d4b",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.19.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.19/YUv2Hub-v3.0.19.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.21.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.21/YUv2Hub-v3.0.21.apk"
     ]
   }
 }
