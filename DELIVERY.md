@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.19`，`versionCode = 319` |
+| 版本 | `versionName = 3.0.21`，`versionCode = 321` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -988,3 +988,40 @@ adb shell settings put global package_verifier_enable 1
   3. 不再覆盖用户配置：把仓库 ID 改为 `C995411602/edited_after_import` 保存 → 返回再进入 → 仍为该新值（未被 `repo_settings.json` 原值覆盖）；之后改回 `C995411602/yu_asset_bundles` 并恢复真实令牌（39 位）保存，重进显示 39 位掩码与正确仓库；删除测试用的 `repo_settings.json` 与残留 owner=NULL 旧配置，目录只剩 app 所有的标准配置。
   4. 教程链接：进入「查看上传配置教程」→ 第 1、2 步正文里的 `https://www.modelscope.cn`、`https://www.modelscope.cn/my/settings/token` 显示为蓝色带下划线（文案与地址不变，截图确认）→ 点第 2 步的网址 → 前台切到系统浏览器 `cn.nubia.browser`（地址栏显示 ModelScope），返回键回到教程页。
 
+## 26. v3.0.20 / 320：模型仓库下载改存公共目录（与资产包同级），导入成功才删除（2026-12-25）
+
+- 需求：下载完成后保存到与资产包目录同级的目录，不再下载完即删；只有点「导入」成功后才删本次导入的模型；未导入时持续保留；清理逻辑不得影响资产包或其它已下载模型。
+- 保存位置：公共下载目录 `Download/YUv2模型/<仓库内目录>/<文件名>`（与 `Download/YUv2资产包/` 同级；保留仓库分类目录层级，如 `Download/YUv2模型/三角洲行动/单板大碗rk3588,rknn模型/dawan1202.rknn`），类别文件（`*类别.txt`）同规则存放。不再使用应用私有 `cache/store`。
+- 新增 `ModelStoreFiles`：
+  - `publicFile/displayPath`（仓库路径→公共目录目标）、`listCompleted(ctx)`（Android 10+ 查 MediaStore Downloads `Download/YUv2模型/%`，仅返回已完成条目并顺手删除本目录内遗留的 `IS_PENDING=1`/`.part` 未完成条目；低版本递归目录扫描跳过 `.part` 并清掉遗留 `.part`）、`isComplete(map, path, expectedSize)`（存在且大小一致才算已下载）；
+  - `openSink(ctx, repoPath)`：Android 10+ 已有同名条目则复用覆盖、否则新建 `IS_PENDING=1` 条目；低版本写 `.part`。`Sink.open()/commit()/abort()`：校验通过才 `commit()`（清除 pending / `.part` 改名）；失败/取消 `abort()` 丢弃未完成内容；
+  - `deleteCompleted(ctx, repoPath)`：只删单个文件（导入成功后按 item.path 与 item.labelsPath 分别调用）；
+  - `openInput(ctx, repoPath)`：Android 10+ 用 `findEntry` 定位 MediaStore 条目后经 `ContentResolver.openInputStream(uri)` 读取，低版本 `FileInputStream(publicFile)`（修复导入时按 File 路径直读公共目录报 `EACCES`）。
+- `ModelScopeStore`：`download(File...)` 改为 `downloadToStream(url, OutputStream, expectedSize, expectedSha, progress, cancel)`（流式 + 大小/SHA-256 校验，失败/取消抛 IOException），不再自行落盘；`cleanupLocalFiles`/`localFileFor`（旧版 cache 命名/清理）保留，仅供清理旧缓存与既有测试使用。
+- `StoreActivity`：
+  - `buildItems`：处理前调用一次 `ModelStoreFiles.listCompleted(this)`；`localModel/localLabels` 指向公共目录目标文件；`isComplete` 命中才置 `STATE_DOWNLOADED`（重启后仍显示已下载可直接导入）；
+  - `startDownload`：新增 `downloadRepoFile(...)` 用 `openSink → open → downloadToStream → close → commit`，失败/取消 `abort()`；模型成功后继续下类别文件；生命周期/进度/弹窗/按钮逻辑不变；
+  - `onImportSuccess`：仅调用 `ModelStoreFiles.deleteCompleted(this, item.path)` 与（有类别文件时）`deleteCompleted(this, item.labelsPath)`，删除本次导入文件；其它已下载模型与 `Download/YUv2资产包/` 目录不受影响；移除旧 `deleteQuietly(File)`/`localFileFor`；
+  - `onCreate` 的 `ModelScopeStore.cleanupLocalFiles(cache/store)` 仅清理旧版私有缓存遗留（含 `.part`），不会触及新公共目录、已下载模型或资产包；导入失败/取消仍保留已下载文件。
+- 纯规则：`StoreFileRules.MODEL_FOLDER = "YUv2模型"`、`modelRelPathFor(repoPath)`（去首尾斜杠保留目录层级）；`StoreFileRulesTest` 新增 6 项断言。
+- `ApiClient`：新增 `FileSource { name(); length(); open(); }` 与 `fileSource(File)`；原 `importModel(File, modelType, gameProfile, labelsFile, progress)` 保留并委托到新核心 `importModel(FileSource modelFile, ..., FileSource labelsFile, Progress)`，上传体改为 `writeFileTo(OutputStream, FileSource, ...)` 流式写出；`StoreActivity.startImport` 用 `repoFileSource(...)` 经 MediaStore 读取已下载模型/类别文件。
+- `StoreActivity` 搜索结果行修复：新增空安全包装 `setRowProgress/setRowProgressVisible/setRowStateText`（搜索 `renderSearch` 生成的卡片行未绑定 `progressBar/stateText`，修复搜索后点下载的空指针）。
+- 版本：`app/build.gradle` 3.0.20 / 320、`app_version=v3.0.20`、README/DELIVERY 头部同步；`update.json` 未改动（仍为 3.0.19，发版时由 `release.sh --write-update` 生成）；当时未 commit / 未 push；发现 3.0.20 常规目录下载崩溃后由 3.0.21 修复并一并提交推送，仍未发 Release。
+- 真机验证（NX629J Android 11，3.0.20-320，2026-12-25）：
+  1. 下载保存位置：搜索 `9w` → 下载 `9w v5 320.rknn`（2,768,565 B）→ MediaStore 条目 `Download/YUv2模型/反恐精英 2/cs2/rknn/9w v5 320.rknn`，`owner=com.yu.remote`、`is_pending=0`、大小与仓库一致；再下载 `apex v5n 320.rknn` → `Download/YUv2模型/Apex 英雄/APEX onnx (1)/apex v5n 320.rknn`（3.9 MB）两者并存；`Download/YUv2资产包/` 原有 3 个文件不变；强杀重启 APP 后两文件仍在且条目显示「导入」。
+  2. 导入成功（3.0.20-320 覆盖安装后）：搜索 `9w` → 条目详情「已下载，可点击『导入』」→ 确认「导入」→ 导入完成，仅 `9w v5 320.rknn` 被删除，重新点开该条目恢复为「下载」；`apex v5n 320.rknn` 仍在原处；`Download/YUv2资产包/` 3 个文件不变。
+  3. 导入失败保留：关闭 Wi-Fi（`wifi_on=0`）后对 `apex v5n 320.rknn` 点「导入」并确认 → 等待网络失败 → 文件仍在，MD5 导入前后一致（`a55604438fde7ea975f043a624afefd3`），条目详情仍为「导入」（可重试）；恢复 Wi-Fi 后 `wifi_on=1`。
+  4. 遗留：未做「下载中取消/断网」的 `abort()` 真机专项验证（逻辑：Sink.abort 丢弃 `IS_PENDING=1` 条目或删 `.part`，在 `downloadRepoFile` finally 中调用）。
+
+
+## 27. v3.0.21 / 321：修复模型仓库常规目录点「下载」崩溃（StackOverflowError，2026-12-25）
+
+- 现象：3.0.20 在模型仓库的常规目录列表中点击条目「下载」，APP 卡住随即退出模型仓库（进程崩溃）。搜索结果的下载不触发（搜索卡片行未绑定行内进度条/状态文本）。
+- 根因：`StoreActivity` 3.0.20 新增的空安全包装 `setRowProgress / setRowProgressVisible / setRowStateText`（原意：搜索行无 progressBar/stateText 时跳过）方法体写成了自调用（`setRowProgress(item, progress)` 调自己），常规行 `progressBar != null` 时进入无限递归 → `java.lang.StackOverflowError`（`logcat -b events`：`am_crash ... java.lang.StackOverflowError`，`dumpsys activity exit-info` reason=4 APP CRASH）。
+- 修复：四个包装改为调用真实控件：`item.progressBar.setProgress(progress)` / `setVisibility(visibility)` / `item.stateText.setText(resId)` / `setText(text)`，空判断保留。
+- 版本：`app/build.gradle` 3.0.21 / 321，`strings_text.xml` `app_version = v3.0.21`，README/DELIVERY 头部同步；`update.json` 仍为 3.0.19 未生成；本版本只 **commit + push** 到 GitHub 远程仓库 `main`，**未发 Release**（`update.json` 未重新生成，自动更新暂不会推送 3.0.21）。
+- 真机验证（NX629J Android 11，3.0.21-321 覆盖安装）：
+  1. 进入「Air6s 模型」文件夹（常规目录行，行内进度条/状态文本已绑定）→ 点 `20240131.onnx` 的「下载」→ 弹详情弹窗并开始下载 → 2 秒内完成显示「已下载，可点击『导入』」，无崩溃（`dumpsys activity exit-info` 最新记录为 `USER REQUESTED`，`logcat` 无 FATAL）；`Download/YUv2模型/Air6s 模型/20240131.onnx`（11,912,153 B）与 `20240131类别.txt`（10 B）落盘；`Download/YUv2资产包/` 仍 3 个文件。
+  2. 关闭弹窗回到列表：该条目状态「已下载，可点击『导入』」、按钮变「导入」，其余条目仍为「下载」。
+  3. 搜索路径回归（3.0.20 时已验证，本次未重复）：搜索结果行 progressBar/stateText 为空，包装空判断直接跳过，不抛 NPE。
+  4. 备注：验证过程在手机 `Download/YUv2模型/` 留下 `反恐精英 2/cs2/rknn/9w v5 320.rknn`（搜索路径测试下载）、`Air6s 模型/20240131.onnx` 及 `20240131类别.txt`（本机测试下载）三个文件，未删除。

@@ -350,6 +350,38 @@ public final class ApiClient {
         void onProgress(long done, long total);
     }
 
+    /**
+     * 待导入文件的数据来源（本地 File 或 MediaStore 内容 URI 均可）：文件名、字节长度与可重复打开的输入流。
+     * Android 10+ 公共目录里的下载文件不能按 File 路径直读（EACCES），需由调用方用 ContentResolver 打开。
+     */
+    public interface FileSource {
+        String name();
+
+        long length();
+
+        InputStream open() throws IOException;
+    }
+
+    private static FileSource fileSource(final File f) {
+        return new FileSource() {
+            @Override
+            public String name() {
+                return f.getName();
+            }
+
+            @Override
+            public long length() {
+                return f.length();
+            }
+
+            @Override
+            public InputStream open() throws IOException {
+                return new FileInputStream(f);
+            }
+        };
+    }
+
+
     // ------------------------------------------------------------ Wi-Fi 配置
 
     public JSONObject wifiState() throws ApiException {
@@ -437,6 +469,16 @@ public final class ApiClient {
         if (modelFile == null || !modelFile.isFile()) {
             throw new ApiException(0, "模型文件不存在");
         }
+        return importModel(fileSource(modelFile), modelType, gameProfile,
+                labelsFile == null ? null : fileSource(labelsFile), progress);
+    }
+
+    /** 同 {@link #importModel(File, String, String, File, Progress)}，但文件由流式源提供（支持 MediaStore URI）。 */
+    public JSONObject importModel(FileSource modelFile, String modelType, String gameProfile,
+                                  FileSource labelsFile, Progress progress) throws ApiException {
+        if (modelFile == null || modelFile.length() <= 0) {
+            throw new ApiException(0, "模型文件不存在");
+        }
         HttpURLConnection conn = null;
         try {
             String target = endpoint();
@@ -445,10 +487,10 @@ public final class ApiClient {
                     modelType == null ? "" : modelType);
             byte[] partGame = multipartField(boundary, "game_profile",
                     gameProfile == null || gameProfile.isEmpty() ? "generic" : gameProfile);
-            byte[] partFileHead = multipartFileHead(boundary, "file", modelFile.getName(),
+            byte[] partFileHead = multipartFileHead(boundary, "file", modelFile.name(),
                     "application/octet-stream");
             byte[] partLabelsHead = labelsFile == null ? null
-                    : multipartFileHead(boundary, "labels_file", labelsFile.getName(), "text/plain");
+                    : multipartFileHead(boundary, "labels_file", labelsFile.name(), "text/plain");
             byte[] crlf = "\r\n".getBytes(StandardCharsets.UTF_8);
             byte[] tail = ("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
 
@@ -542,9 +584,9 @@ public final class ApiClient {
                 + "\r\n\r\n").getBytes(StandardCharsets.UTF_8);
     }
 
-    private static long writeFileTo(OutputStream out, File file, long done, long total,
+    private static long writeFileTo(OutputStream out, FileSource file, long done, long total,
                                     Progress progress, long[] throttle) throws IOException {
-        try (InputStream in = new FileInputStream(file)) {
+        try (InputStream in = file.open()) {
             byte[] buffer = new byte[64 * 1024];
             int n;
             while ((n = in.read(buffer)) > 0) {

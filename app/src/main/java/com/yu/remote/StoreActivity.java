@@ -3,6 +3,7 @@ package com.yu.remote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
@@ -35,6 +36,8 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -160,7 +163,8 @@ public class StoreActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         client = new ApiClient(prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE));
 
-        // 进入模型仓库时清理上次异常退出遗留的未删除下载文件（含 .part 半成品）
+        // 仅清理旧版遗留在应用私有缓存 cache/store 的下载文件（含 .part）；
+        // 新版的下载结果保存在公共目录 Download/YUv2模型/（与 YUv2资产包 同级），不在此清理范围内
         ModelScopeStore.cleanupLocalFiles(new File(getCacheDir(), "store"));
 
         statusView = (TextView) findViewById(R.id.storeStatus);
@@ -407,6 +411,8 @@ public class StoreActivity extends Activity {
                 byPath.put(p, f);
             }
         }
+        // 已下载完成的模型（公共目录 Download/YUv2模型/ 下，MediaStore/目录查询一次）——下载完成即保留，直到导入成功才删除
+        Map<String, Long> completed = ModelStoreFiles.listCompleted(this);
         for (Map.Entry<String, JSONObject> entry : byPath.entrySet()) {
             String path = entry.getKey();
             JSONObject f = entry.getValue();
@@ -445,10 +451,11 @@ public class StoreActivity extends Activity {
                 item.labelsSize = label.optLong("Size", 0L);
                 item.labelsSha256 = label.optString("Sha256", "");
             }
-            item.localModel = localFileFor(path);
-            item.localLabels = item.labelsPath == null ? null : localFileFor(item.labelsPath);
-            if (item.localModel.exists() && item.localModel.length() == item.size) {
-                item.state = STATE_DOWNLOADED; // 上次已下载但未删除
+            // 下载保存在公共目录：Download/YUv2模型/<仓库内路径>（与 YUv2资产包 同级）
+            item.localModel = ModelStoreFiles.publicFile(path);
+            item.localLabels = item.labelsPath == null ? null : ModelStoreFiles.publicFile(item.labelsPath);
+            if (ModelStoreFiles.isComplete(completed, path, item.size)) {
+                item.state = STATE_DOWNLOADED; // 之前已下载且尚未导入：文件保留在原位，可直接导入
             }
             items.add(item);
         }
@@ -505,10 +512,6 @@ public class StoreActivity extends Activity {
             storeScroll.scrollTo(0, 0);
         }
         return true;
-    }
-
-    private File localFileFor(String repoPath) {
-        return ModelScopeStore.localFileFor(new File(getCacheDir(), "store"), repoPath);
     }
 
     // ------------------------------------------------------------ 搜索（按文件 / 文件夹名称检索仓库）
@@ -1167,6 +1170,32 @@ public class StoreActivity extends Activity {
         return card;
     }
 
+    // 条目行内控件可能不存在（搜索结果的卡片行不绑定进度条/状态文本/操作按钮），统一切空处理
+
+    private static void setRowProgress(StoreItem item, int progress) {
+        if (item != null && item.progressBar != null) {
+            item.progressBar.setProgress(progress);
+        }
+    }
+
+    private static void setRowProgressVisible(StoreItem item, int visibility) {
+        if (item != null && item.progressBar != null) {
+            item.progressBar.setVisibility(visibility);
+        }
+    }
+
+    private static void setRowStateText(StoreItem item, int resId) {
+        if (item != null && item.stateText != null) {
+            item.stateText.setText(resId);
+        }
+    }
+
+    private static void setRowStateText(StoreItem item, CharSequence text) {
+        if (item != null && item.stateText != null) {
+            item.stateText.setText(text);
+        }
+    }
+
     /** 统一刷新动作按钮：下载/导入期间全部禁用，只有已下载的条目显示「导入」。 */
     private void refreshActionButtons() {
         for (StoreItem item : items) {
@@ -1339,6 +1368,42 @@ public class StoreActivity extends Activity {
         detailCloseButton = null;
     }
 
+    /**
+     * 下载单个仓库文件到公共目录 Download/YUv2模型/（与「YUv2资产包」同级）：
+     * 打开待提交写入句柄 → 流式下载（边下边校验大小与 SHA-256）→ 通过后 commit（对用户可见并长期保留）；
+     * 失败/取消则 abort 丢弃未完成内容（不留半成品），已下载完成的其它模型与资产包不受影响。
+     */
+    private void downloadRepoFile(String repoPath, long expectedSize, String expectedSha,
+                                  ModelScopeStore.Progress progress) throws IOException {
+        ModelStoreFiles.Sink sink = ModelStoreFiles.openSink(this, repoPath);
+        OutputStream out = null;
+        boolean committed = false;
+        try {
+            out = sink.open();
+            ModelScopeStore.downloadToStream(ModelScopeStore.resolveUrl(repoPath), out,
+                    expectedSize, expectedSha, progress, new ModelScopeStore.CancelSignal() {
+                        @Override
+                        public boolean isCancelled() {
+                            return destroyed;
+                        }
+                    });
+            out.close();
+            out = null;
+            sink.commit();
+            committed = true;
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Exception ignored) {
+                }
+            }
+            if (!committed) {
+                sink.abort();
+            }
+        }
+    }
+
     private void startDownload(final StoreItem item) {
         if (downloading || importing) {
             return;
@@ -1346,34 +1411,27 @@ public class StoreActivity extends Activity {
         downloading = true;
         downloadingItem = item;
         item.state = STATE_DOWNLOADING;
-        item.progressBar.setVisibility(View.VISIBLE);
-        item.progressBar.setProgress(0);
-        item.stateText.setText(R.string.store_preparing);
+        setRowProgressVisible(item, View.VISIBLE);
+        setRowProgress(item, 0);
+        setRowStateText(item, R.string.store_preparing);
         refreshActionButtons();
 
         downloadThread = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    final long total = item.size > 0 ? item.size : item.labelsSize;
-                    ModelScopeStore.download(ModelScopeStore.resolveUrl(item.path), item.localModel,
-                            item.size, item.sha256, new ModelScopeStore.Progress() {
-                                @Override
-                                public void onProgress(final long done, final long all) {
-                                    updateDownloadProgress(item, done, all);
-                                }
-                            }, new ModelScopeStore.CancelSignal() {
-                                @Override
-                                public boolean isCancelled() {
-                                    return destroyed;
-                                }
-                            });
+                    downloadRepoFile(item.path, item.size, item.sha256, new ModelScopeStore.Progress() {
+                        @Override
+                        public void onProgress(final long done, final long all) {
+                            updateDownloadProgress(item, done, all);
+                        }
+                    });
                     if (item.labelsPath != null && !item.labelsPath.isEmpty()) {
                         main.post(new Runnable() {
                             @Override
                             public void run() {
                                 if (!destroyed && item.state == STATE_DOWNLOADING) {
-                                    item.stateText.setText(R.string.store_downloading_labels);
+                                    setRowStateText(item, R.string.store_downloading_labels);
                                     if (detailDialog != null && detailDialogItem == item
                                             && detailStatus != null) {
                                         detailStatus.setText(R.string.store_downloading_labels);
@@ -1381,14 +1439,7 @@ public class StoreActivity extends Activity {
                                 }
                             }
                         });
-                        ModelScopeStore.download(ModelScopeStore.resolveUrl(item.labelsPath),
-                                item.localLabels, item.labelsSize, item.labelsSha256, null,
-                                new ModelScopeStore.CancelSignal() {
-                                    @Override
-                                    public boolean isCancelled() {
-                                        return destroyed;
-                                    }
-                                });
+                        downloadRepoFile(item.labelsPath, item.labelsSize, item.labelsSha256, null);
                     }
                     main.post(new Runnable() {
                         @Override
@@ -1420,10 +1471,10 @@ public class StoreActivity extends Activity {
                 if (pct > 100) {
                     pct = 100;
                 }
-                item.progressBar.setProgress(pct);
+                setRowProgress(item, pct);
                 String text = getString(R.string.store_downloading_fmt,
                         pct, formatSize(done), formatSize(total));
-                item.stateText.setText(text);
+                setRowStateText(item, text);
                 if (detailDialog != null && detailDialogItem == item) {
                     if (detailProgress != null) {
                         detailProgress.setProgress(pct);
@@ -1443,9 +1494,9 @@ public class StoreActivity extends Activity {
         downloading = false;
         downloadingItem = null;
         item.state = STATE_DOWNLOADED;
-        item.progressBar.setProgress(100);
-        item.progressBar.setVisibility(View.GONE);
-        item.stateText.setText(R.string.store_downloaded_ready);
+        setRowProgress(item, 100);
+        setRowProgressVisible(item, View.GONE);
+        setRowStateText(item, R.string.store_downloaded_ready);
         refreshActionButtons();
         if (detailDialog != null && detailDialogItem == item) {
             if (detailProgress != null) {
@@ -1469,8 +1520,8 @@ public class StoreActivity extends Activity {
             return;
         }
         item.state = STATE_IDLE;
-        item.progressBar.setVisibility(View.GONE);
-        item.stateText.setText(getString(R.string.store_download_failed, message));
+        setRowProgressVisible(item, View.GONE);
+        setRowStateText(item, getString(R.string.store_download_failed, message));
         refreshActionButtons();
         if (detailDialog != null && detailDialogItem == item) {
             if (detailProgress != null) {
@@ -1515,9 +1566,9 @@ public class StoreActivity extends Activity {
         }
         importing = true;
         item.state = STATE_IMPORTING;
-        item.progressBar.setVisibility(View.VISIBLE);
-        item.progressBar.setProgress(0);
-        item.stateText.setText(R.string.store_checking_device);
+        setRowProgressVisible(item, View.VISIBLE);
+        setRowProgress(item, 0);
+        setRowStateText(item, R.string.store_checking_device);
         refreshActionButtons();
         final String modelType = modelTypeOf(item.fileName);
         // 仅 ONNX 导入需要设备做 ONNX → RKNN 格式转换，其它格式不展示转换动画
@@ -1529,8 +1580,12 @@ public class StoreActivity extends Activity {
                 try {
                     stopIfRunning();
                     final int[] lastPct = new int[]{-1};
-                    client.importModel(item.localModel, modelType, item.category,
-                            item.localLabels, new ApiClient.Progress() {
+                    client.importModel(
+                            repoFileSource(item.path, item.fileName, item.size), modelType, item.category,
+                            item.labelsPath != null && !item.labelsPath.isEmpty()
+                                    ? repoFileSource(item.labelsPath, item.labelsFileName, item.labelsSize)
+                                    : null,
+                            new ApiClient.Progress() {
                                 @Override
                                 public void onProgress(long done, long total) {
                                     final int pct = total > 0 ? (int) (done * 100 / total) : 0;
@@ -1544,12 +1599,12 @@ public class StoreActivity extends Activity {
                                             if (destroyed || item.state != STATE_IMPORTING) {
                                                 return;
                                             }
-                                            item.progressBar.setProgress(pct);
-                                            item.stateText.setText(getString(
+                                            setRowProgress(item, pct);
+                                            setRowStateText(item, getString(
                                                     R.string.store_importing_fmt, pct));
                                             if (needsConversion && pct >= 100 && !conversionShown[0]) {
                                                 conversionShown[0] = true;
-                                                item.stateText.setText(R.string.conv_phase_converting);
+                                                setRowStateText(item, R.string.conv_phase_converting);
                                                 showConversionDialog(item);
                                             }
                                         }
@@ -1579,6 +1634,27 @@ public class StoreActivity extends Activity {
                 }
             }
         }, "store-import").start();
+    }
+
+    /** 已下载文件的数据来源（导入时经 MediaStore 内容 URI 读取，避免 Android 11 按文件路径直读公共目录被拒 EACCES）。 */
+    private ApiClient.FileSource repoFileSource(final String repoPath, final String fileName, final long size) {
+        final Context appCtx = getApplicationContext();
+        return new ApiClient.FileSource() {
+            @Override
+            public String name() {
+                return fileName == null ? "" : fileName;
+            }
+
+            @Override
+            public long length() {
+                return size;
+            }
+
+            @Override
+            public InputStream open() throws IOException {
+                return ModelStoreFiles.openInput(appCtx, repoPath);
+            }
+        };
     }
 
     /** 设备在运行推理时先停止（与网页端导入模型前暂停推理一致）。 */
@@ -1627,11 +1703,14 @@ public class StoreActivity extends Activity {
             return;
         }
         item.state = STATE_IDLE;
-        item.progressBar.setVisibility(View.GONE);
-        // 导入成功后自动删除已下载的模型文件（含配对的类别文件）
-        deleteQuietly(item.localModel);
-        deleteQuietly(item.localLabels);
-        item.stateText.setText(R.string.store_import_success);
+        setRowProgressVisible(item, View.GONE);
+        // 仅当用户点「导入」并成功后，才删除本次导入对应的已下载模型文件（含配对的类别文件）；
+        // 只删这两个文件，不影响其它已下载模型，也不会动资产包目录
+        ModelStoreFiles.deleteCompleted(this, item.path);
+        if (item.labelsPath != null && !item.labelsPath.isEmpty()) {
+            ModelStoreFiles.deleteCompleted(this, item.labelsPath);
+        }
+        setRowStateText(item, R.string.store_import_success);
         refreshActionButtons();
         toast(getString(R.string.store_import_success));
         updateSummaryText();
@@ -1644,8 +1723,8 @@ public class StoreActivity extends Activity {
             return;
         }
         item.state = STATE_DOWNLOADED; // 保留已下载文件，允许重试导入
-        item.progressBar.setVisibility(View.GONE);
-        item.stateText.setText(getString(R.string.store_import_failed, message));
+        setRowProgressVisible(item, View.GONE);
+        setRowStateText(item, getString(R.string.store_import_failed, message));
         refreshActionButtons();
         toast(getString(R.string.store_import_failed, message));
         updateSummaryText();
@@ -1791,15 +1870,6 @@ public class StoreActivity extends Activity {
             return "hef";
         }
         return "rknn";
-    }
-
-    private static void deleteQuietly(File file) {
-        try {
-            if (file != null && file.exists()) {
-                file.delete();
-            }
-        } catch (Exception ignored) {
-        }
     }
 
     private static String formatSize(long bytes) {

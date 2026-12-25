@@ -59,6 +59,15 @@ public class StoreFileRulesTest {
         check("目录路径末尾斜杠不误判", !StoreFileRules.isModelFile("CF/"));
         check("仅文件名含 apk 字样但后缀是模型", StoreFileRules.isModelFile("CF/apk_model.rknn"));
 
+        // 模型下载保存目录与相对路径映射（与资产包目录同级）
+        check("模型目录名 = YUv2模型（与 YUv2资产包 同级）", "YUv2模型".equals(StoreFileRules.MODEL_FOLDER));
+        check("相对路径保留分类目录", "CF/dawan1202.rknn".equals(StoreFileRules.modelRelPathFor("CF/dawan1202.rknn")));
+        check("相对路径多级目录", "三角洲行动/单板大碗rk3588,rknn模型/dawan1202.rknn".equals(
+                StoreFileRules.modelRelPathFor("三角洲行动/单板大碗rk3588,rknn模型/dawan1202.rknn")));
+        check("相对路径去首尾斜杠", "a/b.assets".equals(StoreFileRules.modelRelPathFor(" /a/b.assets/ ")));
+        check("相对路径根级文件", "x.assets".equals(StoreFileRules.modelRelPathFor("x.assets")));
+        check("相对路径 null/空 → 空串", "".equals(StoreFileRules.modelRelPathFor(null)) && "".equals(StoreFileRules.modelRelPathFor("  ")));
+
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         if (failed > 0) {
             System.exit(1);

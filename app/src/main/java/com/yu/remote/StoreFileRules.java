@@ -16,7 +16,22 @@ final class StoreFileRules {
             ".pdf", ".py", ".sh", ".bat", ".html", ".htm", ".css", ".js",
             ".apk", ".assets", ".yuai-assets", ".zip"};
 
+    /** 模型仓库下载文件的保存目录名（位于公共下载目录下，与资产包目录「YUv2资产包」同级）。 */
+    static final String MODEL_FOLDER = "YUv2模型";
+
     private StoreFileRules() {
+    }
+
+    /** 仓库路径 → 相对模型目录的保存路径（去首尾斜杠，保留仓库内目录层级，如 CF/dawan1202.rknn）。 */
+    static String modelRelPathFor(String repoPath) {
+        String p = repoPath == null ? "" : repoPath.trim();
+        while (p.startsWith("/")) {
+            p = p.substring(1);
+        }
+        while (p.endsWith("/")) {
+            p = p.substring(0, p.length() - 1);
+        }
+        return p;
     }
 
     /** path 为仓库内路径（可带父目录），只按最后一段文件名与后缀判定。 */

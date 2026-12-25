@@ -9,7 +9,7 @@
     <string name="action_switch_model">切换模型</string>
     <string name="label_port">端口</string>
     <string name="title_brand">YUv2 Hub</string>
-    <string name="app_version">v3.0.19</string>
+    <string name="app_version">v3.0.21</string>
     <string name="update_dialog_title">正在更新</string>
     <string name="update_dialog_name">应用更新</string>
     <string name="update_status_prepare">准备下载…</string>

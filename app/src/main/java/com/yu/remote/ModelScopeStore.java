@@ -132,16 +132,12 @@ final class ModelScopeStore {
     }
 
     /**
-     * 流式下载到 target：先写 .part，校验大小与 SHA-256 通过后再改名；
-     * 失败/取消时清理 .part，不留半成品。
+     * 流式下载到指定输出流（调用方负责打开/提交/关闭输出流，例如 {@link ModelStoreFiles.Sink}）：
+     * 边写边算 SHA-256，结束后校验大小与 SHA-256（失败抛 IOException，由调用方丢弃未完成文件）；
+     * 取消时抛 IOException("已取消下载")。
      */
-    static void download(String url, File target, long expectedSize, String expectedSha,
-                         Progress progress, CancelSignal cancel) throws IOException {
-        File parent = target.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IOException("无法创建下载目录");
-        }
-        File part = new File(parent, target.getName() + ".part");
+    static void downloadToStream(String url, OutputStream out, long expectedSize, String expectedSha,
+                                 Progress progress, CancelSignal cancel) throws IOException {
         MessageDigest sha256;
         try {
             sha256 = MessageDigest.getInstance("SHA-256");
@@ -166,7 +162,7 @@ final class ModelScopeStore {
             if (total <= 0) {
                 total = expectedSize;
             }
-            try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+            try (InputStream in = conn.getInputStream()) {
                 byte[] buf = new byte[64 * 1024];
                 int n;
                 while ((n = in.read(buf)) > 0) {
@@ -183,31 +179,20 @@ final class ModelScopeStore {
                     }
                 }
             }
-        } catch (IOException e) {
-            deleteQuietly(part);
-            throw e;
+            out.flush();
         } finally {
             if (conn != null) {
                 conn.disconnect();
             }
         }
         if (expectedSize > 0 && done != expectedSize) {
-            deleteQuietly(part);
             throw new IOException("文件大小不一致");
         }
         if (expectedSha != null && !expectedSha.isEmpty()) {
             String got = hex(sha256.digest());
             if (!got.equalsIgnoreCase(expectedSha)) {
-                deleteQuietly(part);
                 throw new IOException("文件校验失败（SHA-256 不一致）");
             }
-        }
-        if (target.exists()) {
-            deleteQuietly(target);
-        }
-        if (!part.renameTo(target)) {
-            deleteQuietly(part);
-            throw new IOException("保存下载文件失败");
         }
     }
 
