@@ -1006,7 +1006,7 @@ adb shell settings put global package_verifier_enable 1
 - 纯规则：`StoreFileRules.MODEL_FOLDER = "YUv2模型"`、`modelRelPathFor(repoPath)`（去首尾斜杠保留目录层级）；`StoreFileRulesTest` 新增 6 项断言。
 - `ApiClient`：新增 `FileSource { name(); length(); open(); }` 与 `fileSource(File)`；原 `importModel(File, modelType, gameProfile, labelsFile, progress)` 保留并委托到新核心 `importModel(FileSource modelFile, ..., FileSource labelsFile, Progress)`，上传体改为 `writeFileTo(OutputStream, FileSource, ...)` 流式写出；`StoreActivity.startImport` 用 `repoFileSource(...)` 经 MediaStore 读取已下载模型/类别文件。
 - `StoreActivity` 搜索结果行修复：新增空安全包装 `setRowProgress/setRowProgressVisible/setRowStateText`（搜索 `renderSearch` 生成的卡片行未绑定 `progressBar/stateText`，修复搜索后点下载的空指针）。
-- 版本：`app/build.gradle` 3.0.20 / 320、`app_version=v3.0.20`、README/DELIVERY 头部同步；`update.json` 未改动（仍为 3.0.19，发版时由 `release.sh --write-update` 生成）；当时未 commit / 未 push；发现 3.0.20 常规目录下载崩溃后由 3.0.21 修复并一并提交推送，仍未发 Release。
+- 版本：`app/build.gradle` 3.0.20 / 320、`app_version=v3.0.20`、README/DELIVERY 头部同步；`update.json` 未改动（仍为 3.0.19，发版时由 `release.sh --write-update` 生成）；当时未 commit / 未 push；发现 3.0.20 常规目录下载崩溃后由 3.0.21 修复，并随 v3.0.21 发布。
 - 真机验证（NX629J Android 11，3.0.20-320，2026-12-25）：
   1. 下载保存位置：搜索 `9w` → 下载 `9w v5 320.rknn`（2,768,565 B）→ MediaStore 条目 `Download/YUv2模型/反恐精英 2/cs2/rknn/9w v5 320.rknn`，`owner=com.yu.remote`、`is_pending=0`、大小与仓库一致；再下载 `apex v5n 320.rknn` → `Download/YUv2模型/Apex 英雄/APEX onnx (1)/apex v5n 320.rknn`（3.9 MB）两者并存；`Download/YUv2资产包/` 原有 3 个文件不变；强杀重启 APP 后两文件仍在且条目显示「导入」。
   2. 导入成功（3.0.20-320 覆盖安装后）：搜索 `9w` → 条目详情「已下载，可点击『导入』」→ 确认「导入」→ 导入完成，仅 `9w v5 320.rknn` 被删除，重新点开该条目恢复为「下载」；`apex v5n 320.rknn` 仍在原处；`Download/YUv2资产包/` 3 个文件不变。
@@ -1019,7 +1019,7 @@ adb shell settings put global package_verifier_enable 1
 - 现象：3.0.20 在模型仓库的常规目录列表中点击条目「下载」，APP 卡住随即退出模型仓库（进程崩溃）。搜索结果的下载不触发（搜索卡片行未绑定行内进度条/状态文本）。
 - 根因：`StoreActivity` 3.0.20 新增的空安全包装 `setRowProgress / setRowProgressVisible / setRowStateText`（原意：搜索行无 progressBar/stateText 时跳过）方法体写成了自调用（`setRowProgress(item, progress)` 调自己），常规行 `progressBar != null` 时进入无限递归 → `java.lang.StackOverflowError`（`logcat -b events`：`am_crash ... java.lang.StackOverflowError`，`dumpsys activity exit-info` reason=4 APP CRASH）。
 - 修复：四个包装改为调用真实控件：`item.progressBar.setProgress(progress)` / `setVisibility(visibility)` / `item.stateText.setText(resId)` / `setText(text)`，空判断保留。
-- 版本：`app/build.gradle` 3.0.21 / 321，`strings_text.xml` `app_version = v3.0.21`，README/DELIVERY 头部同步；`update.json` 仍为 3.0.19 未生成；本版本只 **commit + push** 到 GitHub 远程仓库 `main`，**未发 Release**（`update.json` 未重新生成，自动更新暂不会推送 3.0.21）。
+- 版本：`app/build.gradle` 3.0.21 / 321，`strings_text.xml` `app_version = v3.0.21`，README/DELIVERY 头部同步；`update.json` 已重新生成（commit `d34a1b1`）并推送 `main`；已通过 `release.sh` 发布 GitHub Release `v3.0.21`（2026-12-25T12:31:36Z，immutable=true，附件 `YUv2Hub-v3.0.21.apk` 95,734,400 B / sha256 `95e33c125f27bb1ae31569c8c5cc548559c50d031a7ea82b6ba613ef26124d4b`，直链 Range 206），并同步魔搭镜像 `C995411602/YuRemote-update`（APK + update.json，回读版本 321 / sha 一致，魔搭直链 Range 206）。
 - 真机验证（NX629J Android 11，3.0.21-321 覆盖安装）：
   1. 进入「Air6s 模型」文件夹（常规目录行，行内进度条/状态文本已绑定）→ 点 `20240131.onnx` 的「下载」→ 弹详情弹窗并开始下载 → 2 秒内完成显示「已下载，可点击『导入』」，无崩溃（`dumpsys activity exit-info` 最新记录为 `USER REQUESTED`，`logcat` 无 FATAL）；`Download/YUv2模型/Air6s 模型/20240131.onnx`（11,912,153 B）与 `20240131类别.txt`（10 B）落盘；`Download/YUv2资产包/` 仍 3 个文件。
   2. 关闭弹窗回到列表：该条目状态「已下载，可点击『导入』」、按钮变「导入」，其余条目仍为「下载」。
