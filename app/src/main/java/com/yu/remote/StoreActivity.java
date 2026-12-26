@@ -8,6 +8,7 @@ import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -1322,17 +1323,28 @@ public class StoreActivity extends Activity {
         }
     }
 
-    /** 弹窗内「导入」按钮态：下载完成 → 蓝色可点击；未完成/失败 → 灰色不可点击。 */
+    /**
+     * 弹窗内「导入」按钮态：下载完成 → 绿色主按钮（可点击）；未完成/失败 → 灰色不可点击。
+     * 可用态直接按当前主题色生成渐变背景（与 bg_button_primary 一致）：原先用带 ?attr 的
+     * bg_store_import_ready 经 setBackgroundResource 在该弹窗内解析为透明填充，只剩白色文字，看起来仍是灰按钮。
+     */
     private void setDetailImportEnabled(boolean enabled) {
         if (detailImportButton == null) {
             return;
         }
         detailImportButton.setEnabled(enabled);
         detailImportButton.setClickable(enabled);
-        detailImportButton.setBackgroundResource(enabled
-                ? R.drawable.bg_store_import_ready : R.drawable.bg_button_ghost);
-        detailImportButton.setTextColor(ThemeKit.color(this,
-                enabled ? R.attr.yu_stop_text : R.attr.yu_text_hint));
+        if (enabled) {
+            GradientDrawable ready = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{ThemeKit.color(this, R.attr.yu_grad_primary_start),
+                            ThemeKit.color(this, R.attr.yu_grad_primary_end)});
+            ready.setCornerRadius(dp(12));
+            detailImportButton.setBackground(ready);
+            detailImportButton.setTextColor(ThemeKit.color(this, R.attr.yu_start_text));
+        } else {
+            detailImportButton.setBackgroundResource(R.drawable.bg_button_ghost);
+            detailImportButton.setTextColor(ThemeKit.color(this, R.attr.yu_text_hint));
+        }
         detailImportButton.setAlpha(enabled ? 1f : 0.6f);
     }
 

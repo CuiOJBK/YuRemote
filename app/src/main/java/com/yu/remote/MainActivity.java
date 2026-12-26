@@ -2,7 +2,9 @@ package com.yu.remote;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.net.Network;
@@ -20,7 +22,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -46,6 +51,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -74,7 +80,6 @@ public class MainActivity extends Activity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     /** 模型仓库打开前的连接校验进行中，避免重复点击触发多次校验。 */
-    private boolean storeChecking;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     /** 网络请求用独立线程池，避免和轻量本地任务互相堵。 */
     private final ExecutorService netPool = Executors.newFixedThreadPool(3);
@@ -102,8 +107,10 @@ public class MainActivity extends Activity {
     private View statusDot;
     private TextView modelValue;
     private View themeButton;
+    private LayoutConfigStore layoutStore;
+    private ComponentHost componentHost;
+    private LayoutEditController editController;
     private ImageView themeButtonIcon;
-    private View deviceEntryButton;
     private View connectionStrip;
     private View configPanel;
     /** 面板展开意图：null=用户未干预（按连接状态自动引导），true/false=用户手动选择，轮询不得覆盖。 */
@@ -218,6 +225,10 @@ public class MainActivity extends Activity {
         System.setProperty("java.net.preferIPv4Stack", "true");
         setContentView(R.layout.activity_main);
         ThemeKit.applyWindow(this);
+        layoutStore = ComponentHost.createStore(this);
+        String failAttachKey = getIntent() == null ? null
+                : getIntent().getStringExtra(ComponentHost.TEST_FAIL_ATTACH_EXTRA);
+        ComponentHost.setTestFailAttachOnceKey(failAttachKey == null || failAttachKey.isEmpty() ? null : failAttachKey);
 
         // 每次打开 APP：清理上次异常退出遗留的模型仓库未删除下载文件（含 .part 半成品）
         ModelScopeStore.cleanupLocalFiles(new File(getCacheDir(), "store"));
@@ -315,21 +326,6 @@ public class MainActivity extends Activity {
         UpdateManager.setListener(updateListener);
         // 每天首次打开 APP 自动检查一次更新：无更新/失败静默；有更新弹「更新 / 取消」，取消后当天不再提示
         maybeDailyUpdateCheck();
-        deviceEntryButton = findViewById(R.id.deviceEntryButton);
-        deviceEntryButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hideKeyboard();
-                startActivity(new Intent(MainActivity.this, DeviceActivity.class));
-            }
-        });
-        findViewById(R.id.modelStoreEntryButton).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hideKeyboard();
-                openModelStore();
-            }
-        });
         connectionStrip = findViewById(R.id.connectionStrip);
         connectionDot = findViewById(R.id.connectionDot);
         connectionLabel = (TextView) findViewById(R.id.connectionLabel);
@@ -470,8 +466,65 @@ public class MainActivity extends Activity {
             }
         });
 
+        // 方案 B：动态宿区宿主 + 布局编辑控制器（主线程；onCreate 建，onDestroy dispose）
+        Map<String, ViewGroup> zones = new LinkedHashMap<String, ViewGroup>();
+        zones.put(ComponentRegistry.ZONE_MAIN, (ViewGroup) findViewById(R.id.homeComponentHost));
+        HostEnv hostEnv = new HostEnv() {
+            @Override
+            public Context context() {
+                return MainActivity.this;
+            }
+
+            @Override
+            public String baseUrl() {
+                return client.baseUrl();
+            }
+
+            @Override
+            public void toast(String msg) {
+                MainActivity.this.toast(msg);
+            }
+
+            @Override
+            public void log(String line) {
+                MainActivity.this.log(line);
+            }
+
+            @Override
+            public void postUi(Runnable r) {
+                main.post(r);
+            }
+
+            @Override
+            public Executor io() {
+                return netPool;
+            }
+        };
+        componentHost = new ComponentHost(ComponentRegistry.PAGE_HOME, zones, hostEnv, layoutStore);
+        componentHost.install();
+        editController = new LayoutEditController(ComponentRegistry.PAGE_HOME,
+                findViewById(R.id.homeEditBar), componentHost, layoutStore,
+                findScrollAncestor(findViewById(R.id.homeComponentHost)));
         renderStatus(null);
         log("就绪：" + client.baseUrl());
+    }
+
+    /** 向上找宿主所在 ScrollView（用于编辑态拖拽边缘自动滚动；不新增布局 id）。 */
+    private static ScrollView findScrollAncestor(View view) {
+        if (view == null) {
+            return null;
+        }
+        ViewParent parent = view.getParent();
+        while (parent != null) {
+            if (parent instanceof ScrollView) {
+                return (ScrollView) parent;
+            }
+            if (!(parent instanceof View)) {
+                return null;
+            }
+            parent = parent.getParent();
+        }
+        return null;
     }
 
     @Override
@@ -485,6 +538,9 @@ public class MainActivity extends Activity {
         refreshPreview();
         // 自动更新进度弹窗与后台状态对齐（可能从系统安装确认/授权页返回）
         syncUpdateUi();
+        if (componentHost != null) {
+            componentHost.dispatchResume();
+        }
     }
 
     @Override
@@ -493,12 +549,45 @@ public class MainActivity extends Activity {
         main.removeCallbacks(pollTask);
         // 后台立即断流，省电省流量；回前台由 refreshPreview 恢复
         stopPreview();
+        if (editController != null) {
+            editController.onPause();
+        }
+        if (componentHost != null) {
+            componentHost.dispatchPause();
+        }
         super.onPause();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (editController != null) {
+            editController.onPageTouch(ev);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (editController != null && editController.handleBack()) {
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (editController != null) {
+            editController.onConfigurationChanged();
+        }
     }
 
     @Override
     protected void onDestroy() {
         stopPreview();
+        if (componentHost != null) {
+            componentHost.dispose();
+        }
         rebootWaitCancelled.set(true);
         Thread waiter = rebootWaitThread;
         rebootWaitThread = null;
@@ -807,46 +896,6 @@ public class MainActivity extends Activity {
     }
 
     /** 模型选择弹窗：按游戏名分组，只显示模型名。 */
-    /**
-     * 打开模型仓库前先校验是否已连接 YU 系统后台（GET /api/state）：
-     * 校验失败则不进入仓库并弹窗提示用户；校验通过才启动 StoreActivity。
-     */
-    private void openModelStore() {
-        if (storeChecking) {
-            return;
-        }
-        storeChecking = true;
-        toast("正在校验设备连接…");
-        final ApiClient active = client;
-        netPool.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    active.state();
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            storeChecking = false;
-                            startActivity(new Intent(MainActivity.this, StoreActivity.class));
-                        }
-                    });
-                } catch (final ApiClient.ApiException e) {
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            storeChecking = false;
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("无法打开模型仓库")
-                                    .setMessage("未连接 YU 系统后台：" + e.getMessage())
-                                    .setPositiveButton(R.string.action_confirm_done, null)
-                                    .show();
-                        }
-                    });
-                }
-            }
-        });
-    }
-
     private void showModelPicker() {
         JSONObject payload = lastPayload;
         if (payload == null) {
@@ -1845,6 +1894,9 @@ public class MainActivity extends Activity {
                             PowerGuard.TRANSITION.set(false); // 设备回来了，解除过渡期
                             rememberGoodBase(activeClient.baseUrl());
                             renderStatus(stateData);
+                            if (componentHost != null) {
+                                componentHost.dispatchState(stateData, null, activeClient.baseUrl());
+                            }
                         }
                     });
                 } catch (final ApiClient.ApiException e) {
@@ -1874,6 +1926,9 @@ public class MainActivity extends Activity {
                             metricTempValue.setText("--");
                             renderConnection(false, e.getMessage());
                             updatePreviewForState(false);
+                            if (componentHost != null) {
+                                componentHost.dispatchState(null, e.getMessage(), activeClient.baseUrl());
+                            }
                         }
                     });
                 }

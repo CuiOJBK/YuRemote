@@ -67,6 +67,8 @@ public class WebConsoleActivity extends Activity {
     private TextView browserButton;
 
     private String homeUrl;
+    /** 首次实际加载的首页地址（含 mDNS 解析后的主机，如 .local → IP）；刷新时复用，避免再次解析/换主机。 */
+    private String homeLoadUrl;
     /** 允许源集合：配置主机名与 mDNS 解析后的 IP 都可能成为实际加载源。 */
     private final java.util.Set<String> allowedOrigins = new java.util.HashSet<String>();
     private boolean pageFailed;
@@ -144,6 +146,7 @@ public class WebConsoleActivity extends Activity {
             }
         } else {
             String initialUrl = resolvedUrl();
+            homeLoadUrl = initialUrl;
             allowedOrigins.add(originOf(initialUrl));
             load(initialUrl);
         }
@@ -496,6 +499,7 @@ public class WebConsoleActivity extends Activity {
             geckoMode = true;
             webView.setVisibility(View.GONE);
             String initialUrl = resolvedUrl();
+            homeLoadUrl = initialUrl;
             allowedOrigins.add(originOf(initialUrl));
             load(initialUrl);
             return true;
@@ -597,10 +601,16 @@ public class WebConsoleActivity extends Activity {
     }
 
     private void reloadHome() {
+        if (geckoMode && geckoConsole != null) {
+            // GeckoView 162 对同址刷新不会重新派发 onPageStart/onPageStop（loadUri 同址被当作无操作，
+            // reload() 只回调 LocationChange），加载面板无法收尾；重建 Activity 重新创建 GeckoSession 走完整加载流程。
+            recreate();
+            return;
+        }
         if (webView == null) {
             return;
         }
-        load(homeUrl);
+        load(homeLoadUrl == null || homeLoadUrl.isEmpty() ? homeUrl : homeLoadUrl);
     }
 
     private void showLoading(String message) {

@@ -28,6 +28,13 @@
                 android:orientation="vertical"
                 android:padding="18dp">
 
+                <!-- 固定工具行：编辑布局入口（方案 B，不参与排序、不随配置变化、永远存在） -->
+                <include
+                    android:id="@+id/homeEditBar"
+                    layout="@layout/layout_edit_bar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
                 <!-- 1 顶栏：电源移到设备管理页，这里只留品牌 + 主题 + 设备入口 -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -771,101 +778,12 @@
                     android:textSize="12sp"
                     android:visibility="gone" />
 
-                <!-- 模型仓库入口：首页展示，进入前会先校验 YU 系统后台连接 -->
+                <!-- 首页动态宿区（方案 B）：默认顺序 model_store -> device_admin，由 ComponentHost 装配 -->
                 <LinearLayout
-                    android:id="@+id/modelStoreEntryButton"
+                    android:id="@+id/homeComponentHost"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_row"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingTop="13dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="13dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/title_model_store"
-                            android:textColor="?attr/yu_text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/subtitle_model_store"
-                            android:textColor="?attr/yu_text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/glyph_chevron_right"
-                        android:textColor="?attr/yu_accent"
-                        android:textSize="20sp" />
-                </LinearLayout>
-
-                <!-- 设备管理入口：资产包 / 日志 / 授权 / 网页控制中心 -->
-                <LinearLayout
-                    android:id="@+id/deviceEntryButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_row"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingTop="13dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="13dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/action_device_admin"
-                            android:textColor="?attr/yu_text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/subtitle_device_admin"
-                            android:textColor="?attr/yu_text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/glyph_chevron_right"
-                        android:textColor="?attr/yu_accent"
-                        android:textSize="20sp" />
-                </LinearLayout>
+                    android:orientation="vertical" />
             </LinearLayout>
         </ScrollView>
 

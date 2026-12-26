@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.21`，`versionCode = 321` |
+| 版本 | `versionName = 3.0.22`，`versionCode = 322` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 
@@ -1025,3 +1025,47 @@ adb shell settings put global package_verifier_enable 1
   2. 关闭弹窗回到列表：该条目状态「已下载，可点击『导入』」、按钮变「导入」，其余条目仍为「下载」。
   3. 搜索路径回归（3.0.20 时已验证，本次未重复）：搜索结果行 progressBar/stateText 为空，包装空判断直接跳过，不抛 NPE。
   4. 备注：验证过程在手机 `Download/YUv2模型/` 留下 `反恐精英 2/cs2/rknn/9w v5 320.rknn`（搜索路径测试下载）、`Air6s 模型/20240131.onnx` 及 `20240131类别.txt`（本机测试下载）三个文件，未删除。
+
+## 28. 方案 B：页面组件双向复用 + 自定义布局（开发文档 v1.0，2026-12-26，基线 3.0.21 未升版未发版）
+
+- 依据：`C:/Users/99541/WorkBuddy/spaces/2026_12_01_15-14-48/YUapp组件双向复用开发文档-方案B-2026-12-26.md`（v1.0）。**已确认决策**：Q-01 P2 拖拽本次同批实现；Q-02~Q-12 全部按文档默认；B 系列按 A 方案（B1A 文案写 `strings_text.xml`、B2A 编辑态工具行右侧一行「＋ 添加组件 / 恢复默认 / 完成」+ 提示行放下方 + 常态左侧小字「布局」、B3A 新增 `layout_reset_confirm`=「恢复」、B4A 选择器第二行显示来源文案 + 备注另起一行、B5A 新增 `glyph_up/down`=▲/▼、B6A 自定义 wrapper `dispatchTouchEvent` 拦截、B7A v>SCHEMA 禁自动写回、B8A 新增 `bg_layout_edit_frame.xml`、B9A `ComponentHost` 静态一次性测试钩子、B10 文案以 §5.8 原文为准）。
+- 新增资源：`comp_log.xml`、`comp_web_console.xml`、`comp_model_store.xml`、`comp_device_admin.xml`、`comp_run_details.xml`、`comp_device_status.xml`（片段内 id 一律 `comp_<key>_*`，不设外层 marginTop）；`layout_edit_bar.xml`（工具行 include 到两页）、`dialog_component_picker.xml`、`drawable/bg_layout_edit_frame.xml`；`strings_text.xml` 新增 §5.8 全部 24 条 + 补审文案（`layout_edit_bar_label`=布局、`layout_reset_confirm`=恢复、`glyph_up/glyph_down`=▲/▼、`layout_comp_web_console`/`layout_comp_run_details`/`layout_comp_device_status` 显示名、`layout_picker_source_home/device/here` 来源说明）。
+- 新增 Java（16 个，全部包内零第三方依赖）：`ComponentRegistry`（纯常量表：key/显示名资源名/白名单/默认归属/备注时机/片段名，`SCHEMA_VERSION=1`，`targetZoneFor`）、`LayoutConfig`（不可变值对象 + 确定性 `toJson`）、`LayoutConfigRules`（纯 Java：`normalize` C1~C9、`add/remove/move/nextDirection/resetDefaults/migrate`，不 import android.*）、`LayoutConfigStore`（纯 Java + 最薄 `Prefs` 接口：主备双槽、回退/写回、同步 commit、保存失败内存回滚不复写备份、`resetToDefault`、`current`）、`ComponentController`、`HostEnv`、`ComponentHost`（装配/异常隔离/状态分发与回放/reload/dispose/编辑态 chrome/空态占位/`EditFrame` 触摸拦截与常态 600ms 长按/`createStore`/测试钩子）、`LayoutEditController`（编辑状态机/工具行/添加/移除/▲▼/恢复默认/返回键/pause/配置变化）、`ComponentPickerDialog`、`ComponentDragHelper`（P2：300ms 起拖、跟手、让位动画、边缘自动滚动、跨区落位线、`onDrop`）、`LogComponent`、`WebConsoleComponent`、`ModelStoreComponent`（迁移 `openModelStore` 防重入/toast/AlertDialog/IO）、`DeviceAdminComponent`、`RunDetailsComponent`、`DeviceStatusComponent`。
+- 改造：`LogPanel`（单 view → 弱引用多视图订阅：`attach` 幂等并渲染全量、`detach`、`add` 广播，40 条上限不变）；`activity_main.xml`（内层顶部 include `homeEditBar`；`modelStoreEntryButton`+`deviceEntryButton` 两区块替换为 `homeComponentHost`；其余锁定区原样）；`activity_device.xml`（顶部 include `deviceEditBar`；`webConsoleEntry`+状态卡 → `deviceHostUpper`；运行详情+操作日志 → `deviceHostLower`；资产包区 133–321 行原样保留）；`MainActivity`（删 `openModelStore/storeChecking/modelStoreEntryButton/deviceEntryButton` 绑定；新增 store/host/editController；`onCreate` 末尾 `install`；`onResume/onPause/onDestroy/onBackPressed/onConfigurationChanged` 接入；`fetchState` 成功/失败分支追加 `host.dispatchState`）；`DeviceActivity`（删旧 6 个 View 绑定/`webConsoleEntry` 监听/`renderDetails/stateLabel`/初始 baseUrl 行；新增双 zone host/editController；`fetchDetails` 成功/失败改用 `host.dispatchState`；生命周期/返回键/配置变化接入；资产包与 Manager 监听全部保留）。
+- 规则落点：C8 仅 `v < schema` 时按默认相邻已存在组件之后插回、无相邻追加默认区末尾；C9 `v > schema` 只读不写回、用户主动操作后以 v=1 写回；`move` 的 `toIndex` 以移除源后的列表为基准；`nextDirection` 跨区 = 前序区末尾 / 后序区首部（§3.4/L-17；§5.4 表中「末尾（下移）/首部（上移）」括号对调按笔误处理）。
+- 文档未定义细节的处理（已在代码注释标明）：① `targetZoneFor`：组件默认归属区不存在于当前页时落到该页首个宿区（首页的 `model_store` 加到设备页 → `upper` 末尾，供 A-07）；② A.2 间距表与基线冲突：原设备页「操作日志」标题 `marginTop=18dp`，若 wrapper 12dp + 片段内 18dp 会多 12dp，按「偏差以基线为准」将 18dp 收归 wrapper、片段不再自带 → 默认外观与基线一致；③ §5.2 读时 corrections 回写与 C9 冲突处按 C9 优先。
+- 构建与测试（2026-12-26）：
+  - `bash scripts/build_apk.sh` 通过（未改 `app/build.gradle`，版本仍 3.0.21 / 321；产物 `build/YUv2 Hub.apk` 95,776,060 B；正式证书 SHA-256 `ceb2bd34…5745`）；`grep` 确认无新增依赖。
+  - `verify/src/com/yu/remote/LayoutConfigRulesTest.java`：**72 项断言全 PASS**（L-01~L-24 全覆盖：默认解析、主/备回退、C1 结构/多类非法、C2/C3/C5、C4 未知 key 往返、C6 空数组、add/remove/move/nextDirection、边界禁用、跨区、失败回滚写序、v2 只读不写回 + 主动操作写回、迁移插入/无相邻/同版本不插、往返一致）；`StoreFileRulesTest` 32 项仍全 PASS。
+  - 真机（NX629J Android 11 `ba8e166a`，1080×2340@3x ≈ 360dp 宽；装本地构建覆盖 3.0.21）：
+    - T-01 基线：`shots/layoutB/baseline_home.png` / `baseline_device.png`（改前）+ `new_home.png` / `new_device.png`（改后）；A-01 通过：顶栏/连接区/预览/指标/模型卡/快捷槽/底栏/资产包位置与样式不变（仅整体下移新增工具行 32dp），默认绿组件间距对齐（修正 log 后 label y：设备页 2049 = 基线 1953 + 96px）；首页默认 [模型仓库, 设备管理]、设备页默认 upper [网页控制中心, 设备状态卡] / lower [运行详情, 操作日志]。
+    - 编辑态入口：工具行「编辑布局」进入（截图 `edit_home_on`）；常态长按绿组件 900ms 进入且不触发跳转（未误入设备页）；编辑态点组件内部（设备管理/模型仓库行）不跳转（R7 点击屏蔽）。
+    - 添加/选择器：首页选择器 6 项（模型仓库/设备管理置灰「已在当前页」；设备状态卡带备注「与首页连接状态条信息部分重叠」；模型仓库带备注「非设备页『从仓库下载资产包』」）；添加「操作日志」到首页成功并显示共享历史；设备页选择器仅 5 项（无「设备管理」）、模型仓库显示「来自首页」+「添加」、设备页上不显示两条备注。
+    - 空态/恢复默认：首页移除三项全部后编辑态占位「暂无组件 · 点击「添加组件」添加」、退出编辑常态占位「暂无组件 · 点击上方「编辑布局」添加」；恢复默认弹窗标题/正文/取消/恢复符合文案，确认后仅当前页回默认（另一页配置不动）。
+    - 排序：首页 ▲ 交换后设备管理/操作日志顺序变化并重装；设备页 lower 首项「运行详情」上移跨资产包区到 upper 末尾（性能显示在导出资产包上方，资产包区不挪位、日志仍在 lower）；P2 拖拽：首页长按拖拽把「设备管理」拖到「模型仓库」上方成功落位并保存（顺序翻转）；拖拽到屏幕底部触发边缘自动滚动；设备页跨区拖拽把「设备状态卡」拖入 lower 停在「运行详情」后（随后恢复默认）；全程未 detach 组件 View、无崩溃。
+    - 持久化/生命周期：强杀重启后首页拖拽顺序与设备页跨区配置保留；明↔暗主题切换（`recreate`）正常；编辑态按 Home 键（onPause）后回 APP 自动退出编辑；编辑态按系统返回键退出编辑且停留原页（A-22）。
+    - 回归：网页控制中心组件点击进入 `WebConsoleActivity` 正常；模型仓库加入设备页后点击经校验进入 `StoreActivity`（A-07 正向）；`DeviceActivity` 返回、资产包 5 按钮区域/进度框布局未改、`onResume` 订阅代码未改；`MainActivity` 轮询/预览/快捷槽/电源/更新/热键蒙层代码未改。
+    - A-20 异常隔离：`am force-stop` 后 `am start -n com.yu.remote/.MainActivity --es yu_layout_test_fail_attach model_store` → 该条目显示「组件加载失败：模型仓库」占位，另一组件与锁定区正常，`logcat -s YuLayout` 有装配失败堆栈 + LogPanel 记录；进入/退出编辑触发重装后自动恢复为正常「模型仓库」（钩子一次性已消费）。
+- 未覆盖/未完成项（如实记录）：
+  - A-13 真机改 prefs 破坏主槽：release 包非 debuggable，adb 无法写 `/data/data/com.yu.remote/shared_prefs/yu_layout.xml`，未在真机注入损坏配置（备份回退/默认回退/写回逻辑由 JVM L-03/L-04/L-22/L-23 覆盖；`load` 分支与 `LogPanel` 日志已在默认初始化路径验证）。
+  - A-11 旋转/分屏：未在真机实际旋转（`configChanges` 不重建，已加 `onConfigurationChanged` 退出编辑；`onPause` 退出编辑已实测）。
+  - A-16/A-17/A-18 全量回归未逐项重跑：预览全屏/移动数据确认、快捷槽长按配置、模型切换弹窗、资产包导出/导入/上传/下载全流程本次仅核对代码路径未改 + 页面正常渲染/入口可点；上传/下载任务进行中调整绿组件顺序未专项实测。
+  - A-02 两页日志“同时实时”依赖 `LogPanel` 广播（attach 渲染历史已验证；两页同时在前台不存在，切页后可见最新，未做同屏双页观测）。
+  - 发布：按用户要求本次**未 commit、未 push、未升版本、未执行任何远程更新/同步/发布**；`README.md` 当前版本仍 3.0.21，待产品确定发版时再按 §23/发版流程升版（T-25）。
+- 研发规范（附录 A.4，新增组件检查项）：新增可复用组件须同时 ① `ComponentRegistry` 登记（key/显示名资源/白名单/默认归属/备注/片段布局名）② 新增 `comp_<key>.xml`（id 带前缀、无外层 marginTop；如顶距≠表值需在 `ComponentHost.TOP_MARGIN_DP` 补一行）③ 实现 `ComponentController`（只搬不改口径 + 异常不外抛、root 内按前缀查找）④ 补 L 系列默认配置断言与 A 系列真机用例 ⑤ 在本节/DELIVERY 组件清单补一行。
+
+- 修复（2026-12-26，用户反馈「完成编辑布局保存后上下滚动会误切回编辑态」）：根因是常态长按检测放在 `ComponentHost.EditFrame.dispatchTouchEvent`——触摸起点落在非可点击组件（运行详情/状态卡/日志）时无子 View 消费 DOWN，手势由外层 ScrollView 接管，wrapper 收不到 MOVE/UP/CANCEL，600ms 定时器仍触发进入编辑。修复：`EditFrame` 常态不再监听长按（只透传 `super.dispatchTouchEvent`）；改由 `LayoutEditController.onPageTouch(MotionEvent)` 在 `MainActivity/DeviceActivity.dispatchTouchEvent` 页面级统一判定：DOWN 命中可视滚动区内某组件 wrapper 才启动 600ms 计时，MOVE 位移 > touchSlop（含 ScrollView 接管滑动）、UP/CANCEL、退出编辑/重新按下均撤销计时；编辑态事件仍走 wrapper（浮层/拖拽不变）。真机验证（ba8e166a，新构建覆盖安装）：设备页点运行详情后等待、从运行详情/状态卡/日志慢速上滑下滑 5 次、保存（▼ 交换）并点「完成」后再上下滚动 4 次均保持常态（仅「编辑布局」按钮、无浮层/无编辑工具行）；态内点击「网页版/控制中心」入口与「设备管理」行跳转正常；故意长按非可点击运行详情 900ms 仍能进入编辑；首页正常点击「设备管理」进入设备页、长按行 900ms 进入编辑、「完成」后滚动保持常态；无崩溃日志。
+
+- 修复（2026-12-26，用户反馈「控制中心加到首页后与相邻组件上下紧贴」）：根因附录 A.2 将 `web_console` 顶距固定为 0（仅适配设备页首项），加到首页落在其他组件后仍为 0。修改 `ComponentHost.install/renderEntry`：仅当 `web_console` 位于页面首个槽位（配置首个宿区的渲染 index=0，即设备页默认首项）保持 0 顶距；非首槽位（首页追加/插在其他组件后、设备页 lower 等）按其他组件统一 12dp。真机实测：默认首页添加「网页控制中心」后模型仓库→设备管理 36px(12dp)、设备管理→控制中心 36px（修复前 0）；设备页默认首项仍 447==工具行底 447、状态卡 714 与基线一致；添加/完成/滚动流程正常；测毕首页已恢复默认。
+
+## 29. 修复：控制中心刷新卡在「正在加载控制台…」+ 模型详情「导入」按钮下载完成后未变绿（2026-12-26，基于 3.0.21 本地构建，未升版/未发版）
+
+- 现象 1：点击控制中心右上角「刷新」后一直停留「正在加载控制台…」，无法完成加载。
+  - 根因：`WebConsoleActivity.reloadHome()` 在 GeckoView 模式（本机 WebView 83 < 90，走内置 GeckoView）下调用 `load(homeUrl)`→`GeckoSession.loadUri(url)`；刷新目标与当前页面同 URL（含 `#/control/hotkeys` 同 hash），GeckoView 162 将同址 `loadUri` 视为无操作、`reload()` 也只回调 `onLocationChange` 不派发 `onPageStart/onPageStop`（实测 logcat `GeckoBridge` 无 pageStart/pageStop），`showLoading()` 后无 `hideStatePanel()` 收尾，面板一直停留。另记录 `.local` 经 mDNS 解析后首页实际地址 `homeLoadUrl`，避免刷新回原始主机名。
+  - 修改：`WebConsoleActivity.reloadHome()`：Gecko 模式下直接 `recreate()` 重建 Activity 与 GeckoSession，走首开同款完整加载流程（包含 `onPageStart/onPageStop`）；WebView 模式保持 `load(homeLoadUrl)`；新增字段 `homeLoadUrl` 在两条首开路径记录实际加载的首页地址（`resolvedUrl()`）。`GeckoConsole` 未改。
+  - 真机验证（ba8e166a，新构建覆盖安装）：控制中心首开正常（无 `wcStateText`/加载面板节点）；点「刷新」后 logcat `GeckoBridge` 出现新的 `pageStart → pageStop success=true`（about:blank + 控制台 URL），加载面板消失、页面正常渲染（截图可见控制台内容）；无「正在加载控制台…」残留。
+- 现象 2：模型仓库下载完成后，详情弹窗「导入」按钮仍为灰色，未变为绿色可用态。
+  - 根因：`StoreActivity.setDetailImportEnabled(true)` 把背景设为 `bg_store_import_ready`（shape 的 `<solid>` 引用 `?attr/yu_action_blue`），该带主题属性的 drawable 经 `setBackgroundResource` 在该 Dialog 的 TextView 上实际解析为透明填充（截图像素采样：按钮区域颜色 = 弹窗卡片底色 `#EDF3F9`，仅文字 `yu_stop_text` 白色可见，视觉上仍像禁用灰色），且色相为蓝非用户预期的绿色主按钮。`onDownloadSuccess`/`updateDetailDialogForDownloaded` 均已调用 `setDetailImportEnabled(true)`，按钮 `clickable=true` 已生效但不可见。
+  - 修改：`StoreActivity.setDetailImportEnabled(boolean)` 可用态改为代码生成 `GradientDrawable`（左右方向 `?attr/yu_grad_primary_start → yu_grad_primary_end`，圆角 12dp，与现有 `bg_button_primary` 一致），文字色 `?attr/yu_start_text`（深色字），与主按钮「启动/激活/扫描」风格统一；禁用态保持 `bg_button_ghost` + `yu_text_hint` + alpha 0.6。）
+  - 真机验证（ba8e166a）：① 已下载模型（TYv11s_320.rknn）打开详情弹窗：`storeDetailImport` clickable=true，按钮像素为绿色渐变（如 RGB 88,207,162），文字深色，截图确认明显绿色；② 现场下载 `Air6s 模型/20240131.onnx`（11.4MB）：下载完成状态切「已下载，可点击『导入』」，导入按钮同样为绿色渐变可点击；③ 关闭/取消等原流程不变。测试在手机 `Download/YUv2模型/` 留下本次下载的 `Air6s 模型/20240131.onnx` 与类别文件（未删除）。
+- 构建：`bash scripts/build_apk.sh` 通过（仍 3.0.21 / 321，未改 build.gradle/update.json/scripts；未 commit / 未 push / 未发版）。

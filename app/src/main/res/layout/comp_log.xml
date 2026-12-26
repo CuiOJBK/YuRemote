@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 绿组件「操作日志」片段（方案 B）：外层顶距 18dp 由宿主 wrapper 提供（对齐基线）；内部日志 marginTop 8dp 与原设备页一致 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/comp_log_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/label_operation_log"
+        android:textColor="?attr/yu_text_secondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/comp_log_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_card"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="3dp"
+        android:minHeight="120dp"
+        android:padding="12dp"
+        android:text=""
+        android:textColor="?attr/yu_text_secondary"
+        android:textSize="11sp" />
+</LinearLayout>

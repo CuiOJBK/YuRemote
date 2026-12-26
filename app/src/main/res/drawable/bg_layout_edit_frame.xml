@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 布局编辑态：宿区条目 wrapper 的虚线高亮框（B8A：新增 XML shape drawable，不改位图） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <corners android:radius="12dp" />
+    <stroke
+        android:width="1dp"
+        android:color="?attr/yu_accent"
+        android:dashWidth="4dp"
+        android:dashGap="3dp" />
+</shape>

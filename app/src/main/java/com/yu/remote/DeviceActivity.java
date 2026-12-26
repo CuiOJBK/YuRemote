@@ -3,7 +3,9 @@ package com.yu.remote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -15,7 +17,10 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -29,8 +34,11 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,12 +62,9 @@ public class DeviceActivity extends Activity {
     private final LogPanel logPanel = LogPanel.shared();
 
     private ApiClient client;
-    private TextView statusText;
-    private TextView statusDetail;
-    private TextView perfValue;
-    private TextView licenseValue;
-    private TextView errorValue;
-    private TextView logView;
+    private LayoutConfigStore layoutStore;
+    private ComponentHost componentHost;
+    private LayoutEditController editController;
     private View exportAssetsButton;
     private View importAssetsButton;
 
@@ -120,17 +125,14 @@ public class DeviceActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_device);
         ThemeKit.applyWindow(this);
+        layoutStore = ComponentHost.createStore(this);
+        String failAttachKey = getIntent() == null ? null
+                : getIntent().getStringExtra(ComponentHost.TEST_FAIL_ATTACH_EXTRA);
+        ComponentHost.setTestFailAttachOnceKey(failAttachKey == null || failAttachKey.isEmpty() ? null : failAttachKey);
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         client = new ApiClient(prefs.getString(KEY_BASE, AppConfig.DEFAULT_BASE));
 
-        statusText = (TextView) findViewById(R.id.statusText);
-        statusDetail = (TextView) findViewById(R.id.statusDetail);
-        perfValue = (TextView) findViewById(R.id.perfValue);
-        licenseValue = (TextView) findViewById(R.id.licenseValue);
-        errorValue = (TextView) findViewById(R.id.errorValue);
-        logView = (TextView) findViewById(R.id.logView);
-        logPanel.attach(logView);
         exportAssetsButton = findViewById(R.id.exportAssetsButton);
         importAssetsButton = findViewById(R.id.importAssetsButton);
         uploadAssetsButton = findViewById(R.id.uploadAssetsButton);
@@ -145,19 +147,10 @@ public class DeviceActivity extends Activity {
         downloadProgressBar = (ProgressBar) findViewById(R.id.downloadProgressBar);
         downloadCancelButton = (TextView) findViewById(R.id.downloadCancelButton);
 
-        statusDetail.setText(client.baseUrl());
-
         findViewById(R.id.deviceBackButton).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 finish();
-            }
-        });
-
-        findViewById(R.id.webConsoleEntry).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(DeviceActivity.this, WebConsoleActivity.class));
             }
         });
 
@@ -204,6 +197,65 @@ public class DeviceActivity extends Activity {
                 BundleDownloadManager.get().cancel();
             }
         });
+
+        // 方案 B：设备页双宿区（upper/lower，被锁定的资产包区分隔）+ 布局编辑控制器
+        Map<String, ViewGroup> zones = new LinkedHashMap<String, ViewGroup>();
+        zones.put(ComponentRegistry.ZONE_UPPER, (ViewGroup) findViewById(R.id.deviceHostUpper));
+        zones.put(ComponentRegistry.ZONE_LOWER, (ViewGroup) findViewById(R.id.deviceHostLower));
+        HostEnv hostEnv = new HostEnv() {
+            @Override
+            public Context context() {
+                return DeviceActivity.this;
+            }
+
+            @Override
+            public String baseUrl() {
+                return client.baseUrl();
+            }
+
+            @Override
+            public void toast(String msg) {
+                DeviceActivity.this.toast(msg);
+            }
+
+            @Override
+            public void log(String line) {
+                DeviceActivity.this.log(line);
+            }
+
+            @Override
+            public void postUi(Runnable r) {
+                main.post(r);
+            }
+
+            @Override
+            public Executor io() {
+                return netPool;
+            }
+        };
+        componentHost = new ComponentHost(ComponentRegistry.PAGE_DEVICE, zones, hostEnv, layoutStore);
+        componentHost.install();
+        editController = new LayoutEditController(ComponentRegistry.PAGE_DEVICE,
+                findViewById(R.id.deviceEditBar), componentHost, layoutStore,
+                findScrollAncestor(findViewById(R.id.deviceHostUpper)));
+    }
+
+    /** 向上找宿主所在 ScrollView（编辑态拖拽边缘自动滚动；不新增布局 id）。 */
+    private static ScrollView findScrollAncestor(View view) {
+        if (view == null) {
+            return null;
+        }
+        ViewParent parent = view.getParent();
+        while (parent != null) {
+            if (parent instanceof ScrollView) {
+                return (ScrollView) parent;
+            }
+            if (!(parent instanceof View)) {
+                return null;
+            }
+            parent = parent.getParent();
+        }
+        return null;
     }
 
     @Override
@@ -217,6 +269,9 @@ public class DeviceActivity extends Activity {
         renderUploadState(BundleUploadManager.get().snapshot());
         BundleDownloadManager.get().addListener(downloadListener);
         renderDownloadState(BundleDownloadManager.get().snapshot());
+        if (componentHost != null) {
+            componentHost.dispatchResume();
+        }
     }
 
     @Override
@@ -225,13 +280,46 @@ public class DeviceActivity extends Activity {
         main.removeCallbacks(pollTask);
         BundleUploadManager.get().removeListener(uploadListener);
         BundleDownloadManager.get().removeListener(downloadListener);
+        if (editController != null) {
+            editController.onPause();
+        }
+        if (componentHost != null) {
+            componentHost.dispatchPause();
+        }
         super.onPause();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (editController != null) {
+            editController.onPageTouch(ev);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (editController != null && editController.handleBack()) {
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (editController != null) {
+            editController.onConfigurationChanged();
+        }
     }
 
     @Override
     protected void onDestroy() {
         polling = false;
         main.removeCallbacks(pollTask);
+        if (componentHost != null) {
+            componentHost.dispose();
+        }
         netPool.shutdownNow();
         super.onDestroy();
     }
@@ -249,7 +337,9 @@ public class DeviceActivity extends Activity {
                             if (isFinishing()) {
                                 return;
                             }
-                            renderDetails(payload);
+                            if (componentHost != null) {
+                                componentHost.dispatchState(payload, null, client.baseUrl());
+                            }
                         }
                     });
                 } catch (final ApiClient.ApiException e) {
@@ -259,68 +349,14 @@ public class DeviceActivity extends Activity {
                             if (isFinishing()) {
                                 return;
                             }
-                            statusText.setText("未连接");
-                            statusDetail.setText(e.getMessage());
-                            perfValue.setText("--");
-                            licenseValue.setText("--");
-                            errorValue.setText("--");
+                            if (componentHost != null) {
+                                componentHost.dispatchState(null, e.getMessage(), client.baseUrl());
+                            }
                         }
                     });
                 }
             }
         });
-    }
-
-    private void renderDetails(JSONObject payload) {
-        JSONObject runtime = payload == null ? null : payload.optJSONObject("state");
-        if (runtime == null) {
-            statusText.setText("状态异常");
-            statusDetail.setText("返回数据缺少 state 字段");
-            return;
-        }
-        boolean running = runtime.optBoolean("running", false);
-        String state = runtime.optString("status", running ? "running" : "stopped");
-        statusText.setText("设备 " + stateLabel(state, running));
-        statusDetail.setText(client.baseUrl());
-
-        JSONObject detection = runtime.optJSONObject("detection");
-        JSONObject latency = runtime.optJSONObject("latency");
-        JSONObject capture = runtime.optJSONObject("capture");
-        JSONObject license = runtime.optJSONObject("license");
-
-        String perf = "推理线程空闲";
-        if (running && detection != null) {
-            perf = String.format(Locale.CHINA, "推理 %.0f 帧/秒 · %.1f ms",
-                    detection.optDouble("inference_fps", 0), detection.optDouble("inference_ms", 0));
-            if (capture != null) {
-                perf += String.format(Locale.CHINA, " · 采集 %.0f 帧/秒",
-                        capture.optDouble("capture_fps", 0));
-            }
-            if (latency != null) {
-                perf += String.format(Locale.CHINA, " · 端到端 %.1f ms",
-                        latency.optDouble("preprocess_to_track_ms", 0));
-            }
-        }
-        perfValue.setText(perf);
-
-        boolean valid = license != null && license.optBoolean("valid", false);
-        licenseValue.setText(valid ? "授权有效" : "未激活 / 已失效");
-
-        String lastError = runtime.optString("last_error", "");
-        errorValue.setText(TextUtils.isEmpty(lastError) ? "无" : lastError);
-    }
-
-    private static String stateLabel(String state, boolean running) {
-        if (running) {
-            return "运行中";
-        }
-        if ("starting".equals(state)) {
-            return "启动中";
-        }
-        if ("error".equals(state)) {
-            return "运行故障";
-        }
-        return "空闲";
     }
 
     // ------------------------------------------------------------ 资产包

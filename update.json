@@ -1,24 +1,26 @@
 {
   "schema": 1,
-  "versionCode": 321,
-  "versionName": "3.0.21",
-  "tag": "v3.0.21",
+  "versionCode": 322,
+  "versionName": "3.0.22",
+  "tag": "v3.0.22",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-25T12:29:06Z",
+  "publishedAt": "2026-12-26T07:12:25Z",
   "changelog": [
-    "模型仓库下载的模型改为保存到公共目录 Download/YUv2模型/<仓库内目录>/（与 Download/YUv2资产包/ 同级），下载完成后不再删除；只有点「导入」并成功后，才删除本次导入的模型文件（含配对的类别文件）；未导入时持续保留，导入失败保留可重试，清理逻辑不影响资产包或其它已下载模型",
-    "安卓 10+ 改为经 MediaStore 读写公共下载目录（修复导入时按路径直读公共目录报 EACCES），导入改为流式上传（ApiClient.FileSource）",
-    "修复模型仓库常规目录列表点「下载」卡住并退出（空安全包装方法自调用导致 StackOverflowError）；修复搜索结果条目点下载空指针",
-    "新增 ModelStoreFiles 与模型目录相对路径断言（StoreFileRulesTest 32 项全 PASS），商店下载/导入/删除均按单文件处理"
+    "页面组件双向复用与自定义布局（方案 B）：6 个绿组件（操作日志 / 网页控制中心 / 模型仓库 / 设备管理 / 运行详情 / 设备状态卡）可在首页与设备管理页双向添加、移除、排序（▲▼ 与长按拖拽），顶部固定「编辑布局」工具行，独立 yu_layout 主备双槽配置落盘与损坏回退，恢复默认仅当前页，组件异常隔离占位",
+    "修复：完成编辑布局并保存后，上下滚动页面会自动误入编辑态（常态长按改为页面级判定，位移/抬起即取消）",
+    "修复：网页控制中心加入首页后与相邻组件上下紧贴（非页面首个槽位统一 12dp 顶距，设备页默认首项保持 0）",
+    "修复：网页控制中心点击刷新后停留在「正在加载控制台…」，Gecko 模式改为重建会话走完整加载流程",
+    "修复：模型仓库下载完成后详情弹窗「导入」按钮仍显灰色，可用态改为绿色主按钮渐变可点击",
+    "新增 LayoutConfigRulesTest（L-01~L-24，72 项断言）全部通过"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.21.apk",
-    "size": 95734400,
-    "sha256": "95e33c125f27bb1ae31569c8c5cc548559c50d031a7ea82b6ba613ef26124d4b",
+    "name": "YUv2Hub-v3.0.22.apk",
+    "size": 95776060,
+    "sha256": "d6384312ec688cf302b4f5116802e0e40490ee259a8a9bf5c15fdc30a3805ffe",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.21.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.21/YUv2Hub-v3.0.21.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.22.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.22/YUv2Hub-v3.0.22.apk"
     ]
   }
 }

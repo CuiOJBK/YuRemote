@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 绿组件「运行详情」片段（方案 B）：原设备页运行详情卡片（不设外层 marginTop，间距由 wrapper 提供，12dp） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/label_performance"
+        android:textColor="?attr/yu_text_secondary"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/comp_run_details_perf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="@string/value_placeholder_dash"
+        android:textColor="?attr/yu_text_primary"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/label_license"
+        android:textColor="?attr/yu_text_secondary"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/comp_run_details_license"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="@string/value_placeholder_dash"
+        android:textColor="?attr/yu_text_primary"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/label_last_error"
+        android:textColor="?attr/yu_text_secondary"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/comp_run_details_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="@string/value_none"
+        android:textColor="?attr/yu_text_secondary"
+        android:textSize="13sp" />
+</LinearLayout>
