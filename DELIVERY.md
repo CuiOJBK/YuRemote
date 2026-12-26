@@ -1069,3 +1069,11 @@ adb shell settings put global package_verifier_enable 1
   - 修改：`StoreActivity.setDetailImportEnabled(boolean)` 可用态改为代码生成 `GradientDrawable`（左右方向 `?attr/yu_grad_primary_start → yu_grad_primary_end`，圆角 12dp，与现有 `bg_button_primary` 一致），文字色 `?attr/yu_start_text`（深色字），与主按钮「启动/激活/扫描」风格统一；禁用态保持 `bg_button_ghost` + `yu_text_hint` + alpha 0.6。）
   - 真机验证（ba8e166a）：① 已下载模型（TYv11s_320.rknn）打开详情弹窗：`storeDetailImport` clickable=true，按钮像素为绿色渐变（如 RGB 88,207,162），文字深色，截图确认明显绿色；② 现场下载 `Air6s 模型/20240131.onnx`（11.4MB）：下载完成状态切「已下载，可点击『导入』」，导入按钮同样为绿色渐变可点击；③ 关闭/取消等原流程不变。测试在手机 `Download/YUv2模型/` 留下本次下载的 `Air6s 模型/20240131.onnx` 与类别文件（未删除）。
 - 构建：`bash scripts/build_apk.sh` 通过（仍 3.0.21 / 321，未改 build.gradle/update.json/scripts；未 commit / 未 push / 未发版）。
+
+## 30. v3.0.22 / 322 发布记录（2026-12-26）
+
+- 发布内容（相对线上 v3.0.21）：① 方案 B 页面组件双向复用与自定义布局（见 §28）；② 控制中心/模型仓库/布局相关修复（见 §28、§29，§28/§29 中「未升版/未发版」状态由本次发布终结）；版本 `3.0.22` / `versionCode 322`，`app_version=v3.0.22`。
+- 构建与校验：`bash scripts/build_apk.sh` 通过；aapt2 `versionCode=322 versionName=3.0.22`；产物 `build/YUv2 Hub.apk` 95,776,060 字节，sha256 `d6384312ec688cf302b4f5116802e0e40490ee259a8a9bf5c15fdc30a3805ffe`，正式证书 `CN=YuRemote`（指纹 `ceb2bd34…5745`）；`LayoutConfigRulesTest` 72 项全 PASS、`StoreFileRulesTest` 32 项全 PASS。
+- GitHub Release：`v3.0.22`（immutable=true，2026-12-26T07:14Z 发布，附件 `YUv2Hub-v3.0.22.apk` 95,776,060 B / sha256 一致，直链 Range 206）；`update.json` 更新为 322/v3.0.22，含 6 条 changelog。
+- 魔搭镜像 `C995411602/YuRemote-update`：已上传 `apk/YUv2Hub-v3.0.22.apk` 与 `update.json`，回读版本 322 / sha 一致，直链 Range 206。
+- 仓库同步说明：本机到 `github.com` 的 git 传输经系统代理返回 `CONNECT tunnel failed, response 502`（`api.github.com` / `uploads.github.com` 正常），故 `main` 通过 GitHub Git Data API 同步：本地提交 `72a0aa6`（tree `969080e`）→ 远程 `main` 提交 `488de55`（内容/tree 与本地逐字节一致，仅提交元数据经 GitHub 归一化）；文档更新提交随后同样以 API 同步（远程 tree 与本地一致）。本地分支保留 `72a0aa6` 与其后续文档提交，远程 `main` 为 API 生成的等价提交，后续如需常规 `git push` 应先解除代理 502 并 `git fetch` 对齐历史。
