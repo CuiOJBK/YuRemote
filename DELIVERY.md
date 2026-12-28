@@ -1086,3 +1086,12 @@ adb shell settings put global package_verifier_enable 1
 - GitHub Release：`v3.0.23`（immutable=true，附件 `YUv2Hub-v3.0.23.apk` 95,751,760 B，digest 一致，直链 Range 206）；`update.json` 版本 323 / v3.0.23，changelog 2 条。
 - 魔搭镜像：`C995411602/YuRemote-update` 已同步 `apk/YUv2Hub-v3.0.23.apk` 与 `update.json`，回读 323 / sha 一致，直链 Range 206。
 - 仓库同步：本机 git 至 `github.com` 仍受代理 502 影响，`main` 通过 GitHub Git Data API 同步：本地提交 `4e35db7`（tree `73b1d01`）→ 远程 `e52a110`（tree 一致）；文档提交同样以 API 同步。当前本地与远程历史提交 SHA 不同但 tree 一致，后续常规 push 前需先解除代理并 fetch/rebase。
+
+## 32. v3.0.24 / 324：构建产物与发布附件改用 NORI 命名（2026-12-28）
+
+- 变更：`scripts/build_apk.sh` 编译产物 `build/YUv2 Hub.apk` → `build/NORI.apk`；`scripts/release.sh` 默认 APK 路径与 Release 附件名改为 `NORI.apk` / `NORI-vX.Y.Z.apk`（`update.json` 的 `apk.name`、GitHub 与魔搭 URL、魔搭镜像 `apk/NORI-vX.Y.Z.apk` 自动跟随）；`UpdateRules` 清单缺 `apk.name` 时的回退名改为 `NORI-vX.Y.Z.apk`；`UpdateRulesTest` 对应断言同步（94 项全 PASS）；README 相关路径同步。
+- 未改动：应用名/图标（NORI）、`applicationId=com.yu.remote`、签名 `CN=YuRemote`、功能代码；v3.0.23 及更早 Release 的旧附件名（`YUv2Hub-*`）保留（immutable 不可改）；旧版本可通过应用内更新升级到 3.0.24，下载文件名取 `update.json` 的 `apk.name`。
+- 版本与构建：`3.0.24` / `versionCode 324`；`bash scripts/build_apk.sh` 输出 `build/NORI.apk`（95,751,760 B，sha256 `0cb19537c9dbac94892ad977629c6d82872bc6492f565681c5558709d4ed9493`，CN=YuRemote）；aapt2 核验 `com.yu.remote` / 324 / 3.0.24 / label NORI；`UpdateRulesTest` 94 项 PASS。
+- GitHub Release：`v3.0.24`（immutable=true，附件 `NORI-v3.0.24.apk` 95,751,760 B，digest 一致，直链 Range 206）；`update.json` 324 / v3.0.24，changelog 2 条（更新 / 兼容说明）。
+- 魔搭镜像：已上传 `apk/NORI-v3.0.24.apk` 与 `update.json`，回读 324 / sha 一致，直链 Range 206。
+- 仓库同步：本机 git 至 `github.com` 仍受代理 502 影响，`main` 继续通过 GitHub Git Data API 同步：本地提交 `dcf9ec4`（tree `c10689b`）→ 远程 `40cc937`（tree 一致）；文档提交同步后 tree 同样一致。
