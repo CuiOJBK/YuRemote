@@ -44,9 +44,9 @@
 
                     <ImageView
                         android:id="@+id/appLogo"
-                        android:layout_width="50dp"
-                        android:layout_height="40dp"
-                        android:contentDescription="YUv2 Hub"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:contentDescription="@string/app_name"
                         android:adjustViewBounds="false"
                         android:padding="3dp"
                         android:scaleType="fitCenter"

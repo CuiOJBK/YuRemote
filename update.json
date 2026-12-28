@@ -1,26 +1,22 @@
 {
   "schema": 1,
-  "versionCode": 322,
-  "versionName": "3.0.22",
-  "tag": "v3.0.22",
+  "versionCode": 323,
+  "versionName": "3.0.23",
+  "tag": "v3.0.23",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-26T07:12:25Z",
+  "publishedAt": "2026-12-28T15:27:59Z",
   "changelog": [
-    "新增：首页与设备管理页支持组件布局自定义。操作日志、网页控制中心、模型仓库、设备管理、运行详情、设备状态卡可在两页间添加、移除和调整顺序，支持上下移动与长按拖拽；恢复默认只作用于当前页。布局配置保存在本机，配置异常时回退默认；单个组件加载失败只显示占位，不影响同页其他内容和原有固定区域。",
-    "修复：完成布局编辑并保存后，上下滚动页面会再次进入编辑状态。",
-    "修复：网页控制中心添加到首页后，与相邻组件紧贴、缺少间距的问题。",
-    "修复：网页控制中心点击刷新后，一直停在「正在加载控制台…」的问题。",
-    "修复：模型仓库下载完成后，模型详情弹窗中的「导入」按钮仍显示为灰色的问题，现为绿色可点击状态。",
-    "测试：新增组件布局配置规则回归测试，72 项断言全部通过。"
+    "更新：应用更名为 NORI，启动图标、首页左上角图标、应用名称与首页标题同步更新为 NORI 标识",
+    "兼容说明：包名、签名与原有功能不变，升级后已保存的配置和下载文件不受影响"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.22.apk",
-    "size": 95776060,
-    "sha256": "d6384312ec688cf302b4f5116802e0e40490ee259a8a9bf5c15fdc30a3805ffe",
+    "name": "YUv2Hub-v3.0.23.apk",
+    "size": 95751760,
+    "sha256": "6727420a9983c91f97eb8f631788b787b55b15c2ffccc218c0458d8b886d6c32",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.22.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.22/YUv2Hub-v3.0.22.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.23.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.23/YUv2Hub-v3.0.23.apk"
     ]
   }
 }
