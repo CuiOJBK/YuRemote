@@ -7,8 +7,7 @@
   "mandatory": false,
   "publishedAt": "2026-12-28T15:37:21Z",
   "changelog": [
-    "更新：构建产物与发布文件改为 NORI 命名，安装包文件名为 NORI.apk，Release 附件与更新包文件名为 NORI-v3.0.24.apk",
-    "兼容说明：应用名称、图标、包名与签名不变，已安装版本可通过应用内更新直接升级"
+    "适配NORI"
   ],
   "apk": {
     "name": "NORI-v3.0.24.apk",
