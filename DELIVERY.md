@@ -1077,3 +1077,12 @@ adb shell settings put global package_verifier_enable 1
 - GitHub Release：`v3.0.22`（immutable=true，2026-12-26T07:14Z 发布，附件 `YUv2Hub-v3.0.22.apk` 95,776,060 B / sha256 一致，直链 Range 206）；`update.json` 更新为 322/v3.0.22，含 6 条 changelog。
 - 魔搭镜像 `C995411602/YuRemote-update`：已上传 `apk/YUv2Hub-v3.0.22.apk` 与 `update.json`，回读版本 322 / sha 一致，直链 Range 206。
 - 仓库同步说明：本机到 `github.com` 的 git 传输经系统代理返回 `CONNECT tunnel failed, response 502`（`api.github.com` / `uploads.github.com` 正常），故 `main` 通过 GitHub Git Data API 同步：本地提交 `72a0aa6`（tree `969080e`）→ 远程 `main` 提交 `488de55`（内容/tree 与本地逐字节一致，仅提交元数据经 GitHub 归一化）；文档更新提交随后同样以 API 同步（远程 tree 与本地一致）。本地分支保留 `72a0aa6` 与其后续文档提交，远程 `main` 为 API 生成的等价提交，后续如需常规 `git push` 应先解除代理 502 并 `git fetch` 对齐历史。
+
+## 31. v3.0.23 / 323：应用更名为 NORI 并替换图标（2026-12-28）
+
+- 变更：应用名 `YUv2 Hub` → `NORI`（`strings.xml` 的 `app_name`、`strings_text.xml` 的 `title_brand`），启动图标、自适应/v26 启动器资源、前景/单色层、Home 顶栏 logo 与 `activity_main.xml` 的 `appLogo` 尺寸同步替换为 NORI 圆角 N 标识；`ic_launcher_bg` 改为 `#FFFAFAFA`；图标母版留档 `nori-brand/nori_app_icon.png`，生成脚本 `scripts/gen_nori_icons.py`。
+- 未改动：`applicationId`（`com.yu.remote`）、正式签名（`CN=YuRemote`，指纹 `ceb2bd34…5745`）、功能代码与业务路径（`Download/YUv2资产包/`、`Download/YUv2模型/` 等）。
+- 版本与构建：`3.0.23` / `versionCode 323`；`bash scripts/build_apk.sh` 通过；aapt2 核验 `package=com.yu.remote versionCode=323 versionName=3.0.23 application-label=NORI`；产物 `build/YUv2 Hub.apk` 95,751,760 字节，sha256 `6727420a9983c91f97eb8f631788b787b55b15c2ffccc218c0458d8b886d6c32`；`LayoutConfigRulesTest` 72 项全 PASS。
+- GitHub Release：`v3.0.23`（immutable=true，附件 `YUv2Hub-v3.0.23.apk` 95,751,760 B，digest 一致，直链 Range 206）；`update.json` 版本 323 / v3.0.23，changelog 2 条。
+- 魔搭镜像：`C995411602/YuRemote-update` 已同步 `apk/YUv2Hub-v3.0.23.apk` 与 `update.json`，回读 323 / sha 一致，直链 Range 206。
+- 仓库同步：本机 git 至 `github.com` 仍受代理 502 影响，`main` 通过 GitHub Git Data API 同步：本地提交 `4e35db7`（tree `73b1d01`）→ 远程 `e52a110`（tree 一致）；文档提交同样以 API 同步。当前本地与远程历史提交 SHA 不同但 tree 一致，后续常规 push 前需先解除代理并 fetch/rebase。
