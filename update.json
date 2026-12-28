@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "versionCode": 323,
-  "versionName": "3.0.23",
-  "tag": "v3.0.23",
+  "versionCode": 324,
+  "versionName": "3.0.24",
+  "tag": "v3.0.24",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-28T15:27:59Z",
+  "publishedAt": "2026-12-28T15:37:21Z",
   "changelog": [
-    "更新：应用更名为 NORI，启动图标、首页左上角图标、应用名称与首页标题同步更新为 NORI 标识",
-    "兼容说明：包名、签名与原有功能不变，升级后已保存的配置和下载文件不受影响"
+    "更新：构建产物与发布文件改为 NORI 命名，安装包文件名为 NORI.apk，Release 附件与更新包文件名为 NORI-v3.0.24.apk",
+    "兼容说明：应用名称、图标、包名与签名不变，已安装版本可通过应用内更新直接升级"
   ],
   "apk": {
-    "name": "YUv2Hub-v3.0.23.apk",
+    "name": "NORI-v3.0.24.apk",
     "size": 95751760,
-    "sha256": "6727420a9983c91f97eb8f631788b787b55b15c2ffccc218c0458d8b886d6c32",
+    "sha256": "0cb19537c9dbac94892ad977629c6d82872bc6492f565681c5558709d4ed9493",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/YUv2Hub-v3.0.23.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.23/YUv2Hub-v3.0.23.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/NORI-v3.0.24.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.24/NORI-v3.0.24.apk"
     ]
   }
 }

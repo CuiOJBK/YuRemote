@@ -214,9 +214,9 @@ echo "$CERTS" | grep -E "Signer #1 certificate DN|SHA-256 digest" || echo "$CERT
 if echo "$CERTS" | grep -q "CN=Android Debug"; then
   echo "错误：产物仍是 debug 证书签名，中止"; rm -f "$OUT/YuRemote.apk"; exit 1
 fi
-# 编译产物固定命名为「YUv2 Hub.apk」（先按 ASCII 名 YuRemote.apk 签名，再重命名，避免 bat 处理空格路径）
-rm -f "$OUT/YUv2 Hub.apk"
-mv "$OUT/YuRemote.apk" "$OUT/YUv2 Hub.apk"
+# 编译产物固定命名为「NORI.apk」（先按 ASCII 名 YuRemote.apk 签名，再重命名，避免 bat 处理空格路径）
+rm -f "$OUT/NORI.apk"
+mv "$OUT/YuRemote.apk" "$OUT/NORI.apk"
 
-ls -la "$OUT/YUv2 Hub.apk"
-echo "DONE: $OUT/YUv2 Hub.apk"
+ls -la "$OUT/NORI.apk"
+echo "DONE: $OUT/NORI.apk"

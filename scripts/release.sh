@@ -13,7 +13,7 @@ REPO="${YUREMOTE_REPO:-CuiOJBK/YuRemote}"
 BRANCH="${YUREMOTE_BRANCH:-main}"
 MODE="publish"
 if [ "${1:-}" = "--write-update" ]; then MODE="update-only"; shift; fi
-APK="${1:-$ROOT/build/YUv2 Hub.apk}"
+APK="${1:-$ROOT/build/NORI.apk}"
 API="https://api.github.com"
 TMP="$ROOT/build/release-tmp"; mkdir -p "$TMP"
 MS_REPO="${YUREMOTE_MS_REPO:-C995411602/YuRemote-update}"
@@ -28,7 +28,7 @@ V_MINOR=$(echo "$VERSION_NAME" | cut -d. -f2)
 V_PATCH=$(echo "$VERSION_NAME" | cut -d. -f3)
 VERSION_CODE=$((V_MAJOR * 100 + V_MINOR * 10 + V_PATCH))
 TAG="v$VERSION_NAME"
-ASSET="YUv2Hub-$TAG.apk"  # 取消空格：YUv2Hub-vX.Y.Z.apk（2026-12-23 起，用户要求）
+ASSET="NORI-$TAG.apk"  # NORI 命名：NORI-vX.Y.Z.apk（2026-12-28 起；旧版本 YUv2Hub-* 附件保留不变）
 
 [ -f "$APK" ] || { echo "找不到 APK：$APK（先跑 bash scripts/build_apk.sh）"; exit 1; }
 SIZE=$(stat -c %s "$APK")
