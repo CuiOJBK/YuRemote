@@ -150,6 +150,7 @@
     <string name="quick_saved">已存为预设 %1$s：%2$s</string>
     <string name="quick_missing_model">预设模型已不存在，请重新配置</string>
     <string name="quick_not_set">未配置</string>
+    <string name="quick_note_hint">备注</string>
     <string name="quick_removed">模型已移除</string>
     <string name="quick_current">当前</string>
     <string name="quick_tap_switch">点击切换</string>

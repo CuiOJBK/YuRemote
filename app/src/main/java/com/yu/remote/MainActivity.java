@@ -20,14 +20,21 @@ import android.content.DialogInterface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -74,6 +81,30 @@ public class MainActivity extends Activity {
     /** 预设对应的显示名，避免重启后 lastPayload 未加载时只能显示 id。 */
     private static final String KEY_QUICK_A_NAME = "quick_model_a_name";
     private static final String KEY_QUICK_B_NAME = "quick_model_b_name";
+    private static final String KEY_QUICK_A_NOTE = "quick_model_a_note";
+    private static final String KEY_QUICK_B_NOTE = "quick_model_b_note";
+    private static final InputFilter QUICK_NOTE_FILTER = new InputFilter() {
+        @Override
+        public CharSequence filter(CharSequence source, int start, int end,
+                                   Spanned dest, int dstart, int dend) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = start; i < end; i++) {
+                char c = source.charAt(i);
+                // 基本汉字 + 扩展 A；剔除标点、字母、数字、空格与表情
+                if ((c >= '\u4e00' && c <= '\u9fa5') || (c >= '\u3400' && c <= '\u4dbf')) {
+                    sb.append(c);
+                }
+            }
+            int remain = 4 - (dest.length() - (dend - dstart));
+            if (remain <= 0) {
+                return "";
+            }
+            if (sb.length() > remain) {
+                sb.setLength(remain);
+            }
+            return sb.toString();
+        }
+    };
     /** 旧版本的默认地址，用于一次性迁移。 */
     private static final long POLL_INTERVAL_MS = 1500L;
     private static final int LOG_MAX_LINES = 40;
@@ -172,6 +203,8 @@ public class MainActivity extends Activity {
     private TextView quickStatusB;
     private TextView quickNameA;
     private TextView quickNameB;
+    private EditText quickNoteA;
+    private EditText quickNoteB;
     private TextView quickConfigButton;
     /** 一键切换进行中，防止重复点击。 */
     private boolean quickSwitching;
@@ -283,6 +316,11 @@ public class MainActivity extends Activity {
         quickStatusB = (TextView) findViewById(R.id.quickStatusB);
         quickNameA = (TextView) findViewById(R.id.quickNameA);
         quickNameB = (TextView) findViewById(R.id.quickNameB);
+        quickNoteA = (EditText) findViewById(R.id.quickNoteA);
+        quickNoteB = (EditText) findViewById(R.id.quickNoteB);
+        bindQuickNote(quickNoteA, KEY_QUICK_A_NOTE);
+        bindQuickNote(quickNoteB, KEY_QUICK_B_NOTE);
+        installQuickNoteImeWatcher();
         quickConfigButton = (TextView) findViewById(R.id.quickConfigButton);
         toggleCard = findViewById(R.id.toggleCard);
         themeButton = findViewById(R.id.themeButton);
@@ -555,11 +593,15 @@ public class MainActivity extends Activity {
         if (componentHost != null) {
             componentHost.dispatchPause();
         }
+        clearQuickNoteFocus();
         super.onPause();
     }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            clearQuickNoteFocusIfOutside(ev.getRawX(), ev.getRawY());
+        }
         if (editController != null) {
             editController.onPageTouch(ev);
         }
@@ -616,6 +658,125 @@ public class MainActivity extends Activity {
                 .putString(key, value)
                 .putString(nameKey, TextUtils.isEmpty(displayName) ? value : displayName)
                 .apply();
+    }
+
+    /** 绑定预设备注：无边框就地编辑、仅汉字≤4个、按槽位持久化，且不触发卡片点击/长按。 */
+    private void bindQuickNote(final EditText note, final String key) {
+        note.setFilters(new InputFilter[]{QUICK_NOTE_FILTER});
+        note.setText(getSharedPreferences(PREFS, MODE_PRIVATE).getString(key, ""));
+        note.setCursorVisible(false);
+        note.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                note.setCursorVisible(hasFocus);
+            }
+        });
+
+        note.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) { }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String value = s.toString();
+                if (!value.equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(key, ""))) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(key, value).apply();
+                }
+            }
+        });
+
+        // 消费点击与长按，阻止冒泡到 quickCardA/B 的切换/配置监听器
+        note.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // 备注编辑不触发模型切换
+            }
+        });
+        note.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                return true; // 允许系统文本选择/粘贴菜单，不触发卡片长按配置
+            }
+        });
+        note.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    v.clearFocus();
+                    note.setCursorVisible(false);
+                    hideKeyboard();
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    /** 结束备注编辑：清焦点并隐藏光标（不改备注内容）。 */
+    private void clearQuickNoteFocus() {
+        boolean cleared = false;
+        if (quickNoteA != null && quickNoteA.hasFocus()) {
+            quickNoteA.clearFocus();
+            quickNoteA.setCursorVisible(false);
+            cleared = true;
+        }
+        if (quickNoteB != null && quickNoteB.hasFocus()) {
+            quickNoteB.clearFocus();
+            quickNoteB.setCursorVisible(false);
+            cleared = true;
+        }
+        if (cleared) {
+            hideKeyboard();
+        }
+    }
+
+    /** 触摸落在备注框之外时结束备注输入（光标消失、键盘收起）。 */
+    private void clearQuickNoteFocusIfOutside(float rawX, float rawY) {
+        boolean noteFocused = (quickNoteA != null && quickNoteA.hasFocus())
+                || (quickNoteB != null && quickNoteB.hasFocus());
+        if (!noteFocused) {
+            return;
+        }
+        if (isPointInside(quickNoteA, rawX, rawY) || isPointInside(quickNoteB, rawX, rawY)) {
+            return;
+        }
+        clearQuickNoteFocus();
+    }
+
+    private static boolean isPointInside(View v, float rawX, float rawY) {
+        if (v == null || v.getVisibility() != View.VISIBLE || v.getWidth() <= 0 || v.getHeight() <= 0) {
+            return false;
+        }
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        return rawX >= loc[0] && rawX <= loc[0] + v.getWidth()
+                && rawY >= loc[1] && rawY <= loc[1] + v.getHeight();
+    }
+
+    /** 软键盘收起（返回键等）时若备注仍持有焦点，则结束备注输入，避免光标留在备注框。 */
+    private void installQuickNoteImeWatcher() {
+        final View root = findViewById(android.R.id.content);
+        if (root == null) {
+            return;
+        }
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            private int lastHeight = -1;
+
+            @Override
+            public void onGlobalLayout() {
+                int h = root.getHeight();
+                if (lastHeight > 0 && h > lastHeight + dp(80)) {
+                    if ((quickNoteA != null && quickNoteA.hasFocus())
+                            || (quickNoteB != null && quickNoteB.hasFocus())) {
+                        clearQuickNoteFocus();
+                    }
+                }
+                lastHeight = h;
+            }
+        });
     }
 
     /** 模型名查询：优先用 /api/state 的实时列表，其次用保存预设时缓存的名字，最后用 id。 */
