@@ -1095,3 +1095,12 @@ adb shell settings put global package_verifier_enable 1
 - GitHub Release：`v3.0.24`（immutable=true，附件 `NORI-v3.0.24.apk` 95,751,760 B，digest 一致，直链 Range 206）；`update.json` 324 / v3.0.24，changelog 2 条（更新 / 兼容说明）。
 - 魔搭镜像：已上传 `apk/NORI-v3.0.24.apk` 与 `update.json`，回读 324 / sha 一致，直链 Range 206。
 - 仓库同步：本机 git 至 `github.com` 仍受代理 502 影响，`main` 继续通过 GitHub Git Data API 同步：本地提交 `dcf9ec4`（tree `c10689b`）→ 远程 `40cc937`（tree 一致）；文档提交同步后 tree 同样一致。
+
+## 33. v3.0.25 / 325：首页预设 A/B 备注输入框（2026-12-29）
+
+- 变更：首页预设 A/B 卡片底行右侧新增无背景、无边框的备注输入框（`quickNoteA`/`quickNoteB`，60dp、右对齐、12sp、仅汉字且最多 4 个、按槽位持久化到 `yu_remote` 的 `quick_model_a_note` / `quick_model_b_note`）；备注文字颜色为红色（`?attr/yu_danger`）；结束输入（点备注框外、软键盘完成键、返回键收起键盘、页面暂停）后清除输入框焦点并隐藏光标。
+- 交互：点击/长按备注框不触发卡片点击切换或长按配置；预设名、卡片背景/内边距与其他逻辑未改；版本 3.0.25 / 325，应用名与图标仍为 NORI。
+- 构建：`bash scripts/build_apk.sh` 通过，产物 `build/NORI.apk` 95,755,934 B，sha256 `01cf33e48628561f62aeaacb6aa07512387ed426a4f0687c093ee49f44522d36`（`CN=YuRemote`）；aapt2 核验 `com.yu.remote` / 325 / 3.0.25 / label NORI。
+- GitHub Release：`v3.0.25`（immutable=true，附件 `NORI-v3.0.25.apk` 95,755,934 B，digest 一致，直链 Range 206）；`update.json` 325 / v3.0.25，changelog 1 条。
+- 魔搭镜像：`apk/NORI-v3.0.25.apk` 与 `update.json` 已同步，回读 325 / sha 一致，直链 Range 206。
+- 说明：本次首次上传附件经系统代理失败（curl 56/28，draft 已清理），改以 `env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy bash scripts/release.sh` 直连发布成功；仓库 `main` 仍用 GitHub Git Data API 同步（本地 `7693e91` / tree `cf47100` → 远程 `1f961e9`，内容 tree 一致），后续常规 git push 前仍需解除代理并 fetch/rebase。
