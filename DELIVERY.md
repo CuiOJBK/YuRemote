@@ -4,7 +4,7 @@
 |---|---|
 | 应用名 | YUv2遥控台 |
 | 包名 | `com.yu.remote` |
-| 版本 | `versionName = 3.0.24`，`versionCode = 324` |
+| 版本 | `versionName = 3.0.25`，`versionCode = 325` |
 | 交付日期 | 2026-12-23 |
 | 定位 | 安卓手机端遥控 YU v2 推理控制台（局域网直连，无云、无账号） |
 

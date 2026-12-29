@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "versionCode": 324,
-  "versionName": "3.0.24",
-  "tag": "v3.0.24",
+  "versionCode": 325,
+  "versionName": "3.0.25",
+  "tag": "v3.0.25",
   "minSupportedVersionCode": 0,
   "mandatory": false,
-  "publishedAt": "2026-12-28T15:37:21Z",
+  "publishedAt": "2026-12-29T09:57:26Z",
   "changelog": [
-    "适配NORI"
+    "首页预设 A/B 卡片新增备注输入框，仅支持汉字、最多 4 个，文字为红色；结束输入后自动收起键盘并清除光标"
   ],
   "apk": {
-    "name": "NORI-v3.0.24.apk",
-    "size": 95751760,
-    "sha256": "0cb19537c9dbac94892ad977629c6d82872bc6492f565681c5558709d4ed9493",
+    "name": "NORI-v3.0.25.apk",
+    "size": 95755934,
+    "sha256": "01cf33e48628561f62aeaacb6aa07512387ed426a4f0687c093ee49f44522d36",
     "urls": [
-      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/NORI-v3.0.24.apk",
-      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.24/NORI-v3.0.24.apk"
+      "https://modelscope.cn/models/C995411602/YuRemote-update/resolve/master/apk/NORI-v3.0.25.apk",
+      "https://github.com/CuiOJBK/YuRemote/releases/download/v3.0.25/NORI-v3.0.25.apk"
     ]
   }
 }

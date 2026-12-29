@@ -7,7 +7,7 @@
 | 项 | 内容 |
 |---|---|
 | 包名 | `com.yu.remote` |
-| 当前版本 | `3.0.24`（versionCode 324） |
+| 当前版本 | `3.0.25`（versionCode 325） |
 | 系统要求 | Android 5.0+（minSdk 21），targetSdk 34；内置 GeckoView 分支需 Android 8.0+（API 26） |
 | 默认后台地址 | `http://aiassistance-v2.local:8080`（mDNS 主机名） |
 | 产物 | `build/NORI.apk`（约 95 MB，内置 GeckoView 内核，仅 arm64-v8a）；成品 APK 随版本发布在 GitHub Releases（附件，`NORI-vX.Y.Z.apk`，无空格） |
